@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#15060a">
@@ -65,21 +65,21 @@ legend{font-weight:650;font-size:14px;padding:0;margin-bottom:6px}
 .emblem .lit{stroke:var(--red);filter:drop-shadow(0 0 5px rgba(239,47,69,.7))}
 
 /* entrance */
-#gate{position:relative;isolation:isolate;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(380px,1fr);overflow:hidden;background:linear-gradient(90deg,#2a040c 0,#1b0409 48%,#0b0204 100%)}
+#gate{position:relative;isolation:isolate;min-height:100dvh;height:100dvh;touch-action:none;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(380px,1fr);overflow:hidden;background:linear-gradient(90deg,#2a040c 0,#1b0409 48%,#0b0204 100%)}
 #gate::before{content:'';position:absolute;inset:0;z-index:-1;background:
   radial-gradient(ellipse 34% 46% at var(--lx,27%) var(--ly,50%),rgba(255,28,56,.42),transparent 72%),
   linear-gradient(100deg,transparent 8%,rgba(255,30,60,.13) 20%,transparent 31%),
   linear-gradient(76deg,transparent 24%,rgba(255,30,60,.10) 35%,transparent 45%),
   radial-gradient(ellipse 60% 22% at 27% 101%,rgba(255,24,52,.5),transparent 72%)}
 #gate .art{position:relative}
-#gate .tri{position:absolute;width:min(92vh,54vw);aspect-ratio:1;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none}
+#gate .tri{position:absolute;width:min(60vh,34vw);aspect-ratio:1;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none}
 #gate .tri.still{cursor:default;padding:18%}
 .doors{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:24px 0 14px}
 .doors div{display:flex;justify-content:space-between;gap:8px;padding:10px 13px;border:1px solid rgba(255,120,130,.24);border-radius:var(--r);background:rgba(12,2,5,.45);font-size:14px}
 .doors .free b{color:var(--green)}.doors .shut{border-color:var(--red);background:rgba(160,0,26,.35)}.doors .shut b{color:#ff8e99}
 .local{display:flex;align-items:baseline;gap:12px;margin-top:24px;font-size:14px}.local time{font-size:22px;font-variant-numeric:tabular-nums}
 .by{margin-top:6px;font-size:14px;color:#ff8e99;font-weight:650}
-#gate main{align-self:center;padding:48px clamp(24px,6vw,88px) 48px 24px;max-width:600px;width:100%;position:relative;max-height:100dvh;overflow-y:auto;overscroll-behavior:contain}
+#gate main{align-self:center;padding:40px clamp(24px,6vw,88px) 40px 24px;max-width:600px;width:100%;position:relative;max-height:100dvh;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
 #gate h1{font-size:clamp(40px,5vw,68px);letter-spacing:-.015em;line-height:1;white-space:nowrap}
 #gate form{display:grid;gap:14px;margin-top:14px}
 #gate .code{font-size:22px;letter-spacing:.16em;min-height:58px;padding-inline:16px}
@@ -219,8 +219,8 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 @media(max-width:860px){
   #gate{display:block;--lx:50%;--ly:17%;background:linear-gradient(#2d040d 0,#190309 46%,#0b0204 100%)}
   #gate::before{background:radial-gradient(ellipse 78% 24% at 50% 17%,rgba(255,28,56,.46),transparent 74%),linear-gradient(112deg,transparent 12%,rgba(255,30,60,.13) 30%,transparent 46%),linear-gradient(68deg,transparent 46%,rgba(255,30,60,.10) 62%,transparent 78%)}
-  #gate .art{height:33vh;min-height:220px}
-  #gate .tri{width:min(96vw,43vh)}
+  #gate .art{height:27vh;min-height:170px}
+  #gate .tri{width:min(62vw,25vh)}
   #gate main{padding:6px 22px 30px;margin:auto}
   .doors{margin:14px 0 10px;gap:8px}.doors div{padding:9px 10px;font-size:12.8px;white-space:nowrap}
   #side .end .btn{min-height:34px;padding:4px 10px}
@@ -262,7 +262,7 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 <dialog id="pop" aria-labelledby="popT"></dialog>
 <script>
 'use strict';
-const VERSION = '1.2.2';
+const VERSION = '1.2.3';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
 const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
