@@ -1,0 +1,32 @@
+name: Deploy backend to Cloudflare
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['worker.js', 'wrangler.toml', '.github/workflows/deploy-worker.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          EXEC_CODE: ${{ secrets.EXEC_CODE }}
+          EMAILJS_PRIVATE_KEY: ${{ secrets.EMAILJS_PRIVATE_KEY }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$EXEC_CODE" ]; then
+            echo "::error::Add the CLOUDFLARE_API_TOKEN and EXEC_CODE secrets in this repository's settings, then run this again."
+            exit 1
+          fi
+          jq -n '{EXEC_CODE: env.EXEC_CODE} + (if (env.EMAILJS_PRIVATE_KEY // "") != "" then {EMAILJS_PRIVATE_KEY: env.EMAILJS_PRIVATE_KEY} else {} end)' > "$RUNNER_TEMP/secrets.json"
+          npx --yes wrangler@4.177.0 deploy --secrets-file "$RUNNER_TEMP/secrets.json"
+          rm -f "$RUNNER_TEMP/secrets.json"

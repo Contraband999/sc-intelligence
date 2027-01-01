@@ -1,0 +1,987 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#15060a">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://sc-intelligence.sharelink-1.workers.dev wss://sc-intelligence.sharelink-1.workers.dev http://localhost:* ws://localhost:*; base-uri 'none'; form-action 'none'">
+<title>SC Intelligence</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315060a'/%3E%3Cg fill='none' stroke='%23ef2f45' stroke-width='2.4'%3E%3Ccircle cx='16' cy='16' r='11' stroke-dasharray='46 9'/%3E%3Ccircle cx='16' cy='16' r='6.5' stroke-dasharray='25 6'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='2.6' fill='%23ef2f45'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:Manrope;src:url(fonts/manrope.woff2) format('woff2');font-weight:200 800;font-display:swap}
+@font-face{font-family:Archivo;src:url(fonts/archivo.woff2) format('woff2');font-weight:100 900;font-stretch:62% 125%;font-display:swap}
+:root{
+  --bg:#15060a;--deep:#0e0306;--surface:#200a10;--raised:#2c1017;--line:#45202a;--ink:#f8ebe8;--dim:#c39a98;
+  --red:#ef2f45;--blood:#9c1122;--amber:#f3b84e;--green:#86d6ae;--r:5px;color-scheme:dark
+}
+*{box-sizing:border-box;margin:0}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{min-height:100dvh;font:500 15px/1.55 Manrope,system-ui,sans-serif;color:var(--ink);background:var(--bg);overflow-x:hidden}
+h1,h2,h3,.wide{font-family:Archivo,Manrope,sans-serif;font-stretch:122%;font-weight:700;line-height:1.15;letter-spacing:-.01em;text-wrap:balance}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+[hidden]{display:none!important}
+.dim{color:var(--dim)}.small{font-size:13px}.amber{color:var(--amber)}.red{color:#ff7584}.green{color:var(--green)}
+.pre{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* controls */
+.btn{min-height:42px;padding:9px 17px;border-radius:var(--r);background:var(--raised);border:1px solid var(--line);font-weight:650;transition:background .15s,border-color .15s}
+.btn:hover{background:#3a1720;border-color:#6a3340}
+.btn.go{background:var(--red);border-color:var(--red);color:#1a0206}
+.btn.go:hover{background:#ff5063}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:13.5px}
+.btn.quiet{background:none;border-color:transparent;color:var(--dim)}
+.btn.quiet:hover{color:var(--ink);background:var(--raised)}
+.btn.armed{background:var(--amber);border-color:var(--amber);color:#1e1000}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.grow{flex:1;min-width:0}
+label.field{display:grid;gap:6px;font-weight:650;font-size:14px}
+label.field small,.hint{font-weight:500;color:var(--dim);font-size:13px}
+input:not([type=checkbox]):not([type=radio]),textarea,select{width:100%;min-height:44px;padding:10px 12px;background:var(--deep);border:1px solid var(--line);border-radius:var(--r);font-size:16px;font-weight:500}
+input::placeholder,textarea::placeholder{color:#8d6463}
+textarea{resize:vertical;line-height:1.55}
+input:hover,textarea:hover,select:hover{border-color:#6a3340}
+input[type=checkbox],input[type=radio]{width:19px;height:19px;accent-color:var(--red);flex:none;margin:0}
+.check{display:flex;gap:11px;align-items:flex-start;padding:7px 0;cursor:pointer;font-weight:550}
+.check span small{display:block;color:var(--dim);font-weight:500}
+fieldset{border:0;padding:0;min-width:0}
+legend{font-weight:650;font-size:14px;padding:0;margin-bottom:6px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--deep)}
+.seg label{position:relative;cursor:pointer;text-align:center;padding:10px 6px;font-weight:650;font-size:14px;color:var(--dim);border-left:1px solid var(--line)}
+.seg label:first-child{border-left:0}
+.seg input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
+.seg label:has(:checked){background:var(--blood);color:#fff}
+.seg label:has(:focus-visible){outline:2px solid var(--amber);outline-offset:-2px}
+
+/* the emblem: one triangle per level, lit up to yours */
+.emblem{display:block;overflow:visible}.emblem path{fill:none;stroke:#5a1f2b;stroke-width:8;stroke-linejoin:round}
+.emblem .lit{stroke:var(--red);filter:drop-shadow(0 0 5px rgba(239,47,69,.7))}
+
+/* entrance */
+#gate{position:relative;isolation:isolate;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(380px,1fr);overflow:hidden;background:radial-gradient(ellipse 62% 80% at 27% 52%,#5c0614 0,#2b050d 45%,#0c0205 100%)}
+.beam{position:absolute;z-index:-1;pointer-events:none;mix-blend-mode:screen;border-radius:50%}
+.b1{width:70vmax;height:70vmax;left:-22vmax;top:-34vmax;background:radial-gradient(circle,rgba(255,16,46,.5),transparent 62%);animation:drift 13s ease-in-out infinite alternate}
+.b2{width:58vmax;height:58vmax;left:14vmax;bottom:-36vmax;background:radial-gradient(circle,rgba(226,0,38,.55),transparent 62%);animation:drift 17s ease-in-out infinite alternate-reverse}
+.b3{width:44vmax;height:44vmax;right:-24vmax;top:-20vmax;background:radial-gradient(circle,rgba(190,0,40,.4),transparent 64%);animation:drift 21s ease-in-out infinite alternate}
+@keyframes drift{from{transform:translate(0,0) scale(1);opacity:.65}to{transform:translate(5vmax,4vmax) scale(1.14);opacity:1}}
+#gate .art{position:relative}
+#gate .tri{position:absolute;width:min(96vh,56vw);aspect-ratio:1;top:50%;left:50%;transform:translate(-50%,-50%)}
+.doors{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:24px 0 14px}
+.doors div{display:flex;justify-content:space-between;gap:8px;padding:10px 13px;border:1px solid rgba(255,120,130,.24);border-radius:var(--r);background:rgba(12,2,5,.45);font-size:14px}
+.doors .free b{color:var(--green)}.doors .shut{border-color:var(--red);background:rgba(160,0,26,.35)}.doors .shut b{color:#ff8e99}
+.local{display:flex;align-items:baseline;gap:12px;margin-top:24px;font-size:14px}.local time{font-size:22px;font-variant-numeric:tabular-nums}
+.by{margin-top:6px;font-size:14px;color:#ff8e99;font-weight:650}
+#gate main{align-self:center;padding:48px clamp(24px,6vw,88px) 48px 24px;max-width:600px;width:100%;position:relative}
+#gate h1{font-size:clamp(34px,4.6vw,60px);font-weight:800;letter-spacing:-.025em;line-height:1}
+#gate form{display:grid;gap:14px;margin-top:14px}
+#gate .code{font-size:22px;letter-spacing:.16em;min-height:58px;padding-inline:16px}
+#gate .code::placeholder{letter-spacing:0;font-size:16px}
+#gate .btn.go{min-height:54px;font-size:16px}
+.notice{border:1px solid var(--line);border-left:4px solid var(--amber);background:#2a130f;border-radius:var(--r);padding:12px 15px}
+.notice.hot{border-left-color:var(--red);background:#340c15}
+.err{min-height:23px;color:#ff8793;font-weight:600}
+.shake{animation:shake .32s}
+@keyframes shake{25%{transform:translateX(-7px)}50%{transform:translateX(6px)}75%{transform:translateX(-3px)}}
+
+/* inside */
+#app{display:grid;grid-template-columns:252px minmax(0,1fr);min-height:100dvh}
+#side{position:sticky;top:0;height:100dvh;overflow-y:auto;background:var(--deep);border-right:1px solid var(--line);padding:18px 14px;display:flex;flex-direction:column;gap:14px}
+.who{display:flex;gap:13px;align-items:center;padding:0 8px}
+.who .emblem{width:52px;height:52px;flex:none}
+.who b{display:block;overflow-wrap:anywhere;line-height:1.25}
+#nav{display:grid;gap:2px}
+#nav button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;padding:5px 12px;border-radius:var(--r);font-weight:600;font-size:14.5px;color:var(--dim)}
+#nav button:hover{color:var(--ink);background:var(--surface)}
+#nav button[aria-current]{color:#fff;background:var(--blood)}
+.count{background:var(--amber);color:#1e1000;border-radius:20px;min-width:22px;padding:0 7px;text-align:center;font-size:12.5px;font-weight:750;line-height:21px}
+#side .end{margin-top:auto;padding:0 8px;display:flex;flex-wrap:wrap;gap:4px 8px}#side .end .small{width:100%}
+#view{padding:38px clamp(18px,4.4vw,60px) 80px;max-width:1120px;width:100%}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:16px;margin-bottom:26px}
+.head h1{font-size:clamp(27px,3.4vw,38px)}
+.head p{color:var(--dim);margin-top:7px;max-width:62ch}
+#view section{margin-top:40px}
+#view section:first-of-type{margin-top:0}
+#view h2{font-size:19px;margin-bottom:13px}
+.list{border-top:1px solid var(--line)}
+.item{border-bottom:1px solid var(--line);padding:16px 4px}
+.item .title{font-weight:700;font-size:16px;overflow-wrap:anywhere}
+.facts{display:flex;flex-wrap:wrap;gap:3px 18px;font-size:13.5px;color:var(--dim);margin-top:3px}
+.empty{border:1px dashed var(--line);border-radius:var(--r);padding:30px 22px;color:var(--dim);max-width:640px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px}
+.stack{display:grid;gap:16px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px;align-items:start}
+
+.lvl{display:inline-flex;gap:8px;align-items:center;font-weight:650;font-size:13.5px;color:var(--ink);white-space:nowrap}
+.lvl i{display:flex;gap:2.5px}
+.lvl i b{width:5px;height:13px;background:#56232e;border-radius:1px}
+.lvl i b.on{background:var(--red)}
+.stamp{display:inline-block;border:1.5px solid currentColor;border-radius:3px;padding:0 7px;font-size:12.5px;font-weight:750;line-height:20px;color:var(--dim);white-space:nowrap}
+.stamp.l1{color:var(--amber)}.stamp.l2{color:#ff8f6b}.stamp.l3{color:#ff6476}
+.state{font-weight:650;font-size:13.5px}
+
+/* mission files */
+.file{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden}
+.file+.file{margin-top:10px}
+.file>button{width:100%;text-align:left;padding:15px 19px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px 20px;align-items:center}
+.file>button:hover{background:#291017}
+.file h3{font-size:18px;overflow-wrap:anywhere}
+.file .right{display:flex;gap:14px;align-items:center}
+.file .inside{border-top:1px solid var(--line);padding:22px 19px;background:var(--deep);display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:28px}
+.file .inside h4{font-size:14px;margin-bottom:6px}
+.file dl{display:grid;gap:12px;align-content:start;font-size:14px}
+.file dt{color:var(--dim);font-size:13px}
+.file dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.new{color:var(--amber);font-weight:700;font-size:13.5px}
+
+/* missions: how dangerous it is, and who is in */
+.danger{display:grid;place-items:center;width:46px;height:46px;border:2px solid var(--line);border-radius:50%;font-size:19px;color:var(--dim);flex:none}
+.danger.d3{border-color:var(--amber);color:var(--amber)}.danger.d4{border-color:#ff7a50;color:#ff9a78}.danger.d5{border-color:var(--red);background:var(--blood);color:#fff}
+.call{border:1px solid var(--line);border-left:4px solid var(--red);background:#340c15;border-radius:var(--r);padding:15px 17px;margin-top:20px;display:grid;gap:12px}
+.call.ok{border-left-color:var(--green);background:#16211b}.call.soft{border-left-color:#7a4450;background:var(--surface)}
+.roster{margin-top:26px}.roster h4{margin-bottom:8px!important}
+.roster .item{padding:11px 0}
+
+/* permission tables */
+.grid{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r)}
+.grid table{border-collapse:collapse;width:100%;min-width:600px;background:var(--surface)}
+.grid th,.grid td{padding:11px 8px;border-top:1px solid var(--line);text-align:center}
+.grid thead th{border-top:0;background:var(--deep);font-size:14px}
+.grid th:first-child{text-align:left;padding-left:16px;position:sticky;left:0;background:var(--surface);font-weight:650;min-width:190px;max-width:270px}
+.grid thead th:first-child{background:var(--deep)}
+.grid th small{display:block;color:var(--dim);font-weight:500;font-size:13px}
+.grid input[type=checkbox]{width:22px;height:22px;display:block;margin:auto}
+.grid select{min-height:38px;padding:5px 6px;width:58px}
+
+.navgroup{font-size:12.5px;font-weight:650;color:#a87d7b;padding:9px 12px 2px}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--surface)}
+.tile{text-align:left;padding:13px 17px;border-left:1px solid var(--line);display:flex;align-items:baseline;gap:9px;color:var(--dim)}
+.tile:first-child{border-left:0}.tile b{font-size:25px;color:var(--ink)}.tile:hover{background:var(--raised)}
+.home{gap:34px}.home section{margin-top:0!important;min-width:0}.home .item{padding:9px 0}.clip small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--dim)}
+.asks{margin-top:12px;border:1px solid var(--line);border-radius:var(--r);background:var(--deep);padding:16px;display:flex;flex-direction:column;gap:12px;max-width:720px}
+.askthread{display:flex;flex-direction:column;gap:10px}.askthread+.askthread{border-top:1px solid var(--line);padding-top:16px}
+.askbox{display:flex;gap:10px;align-items:end}.askbox textarea{min-height:46px}
+
+/* messages */
+.chat{display:grid;grid-template-columns:250px minmax(0,1fr);gap:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--surface);min-height:460px}
+.chat.solo{grid-template-columns:minmax(0,1fr)}
+.chat .threads{border-right:1px solid var(--line);background:var(--deep);overflow-y:auto;max-height:66vh}
+.chat .threads button{display:flex;width:100%;justify-content:space-between;gap:10px;text-align:left;padding:13px 15px;border-bottom:1px solid var(--line)}
+.chat .threads button[aria-current]{background:var(--raised)}
+.talk{display:flex;flex-direction:column;min-width:0;max-height:66vh}
+.talk .flow{flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:min(78%,560px);align-self:flex-start;background:var(--raised);padding:10px 14px;border-radius:3px 12px 12px 12px}
+.msg.mine{align-self:flex-end;background:var(--blood);border-radius:12px 3px 12px 12px}
+.msg small{display:block;opacity:.8;font-size:12px;margin-top:3px}
+.talk form{display:flex;gap:10px;padding:14px;border-top:1px solid var(--line);align-items:end}
+.talk textarea{min-height:46px;max-height:160px}
+
+.log{width:100%;border-collapse:collapse;font-size:14px}
+.log th{text-align:left;color:var(--dim);font-weight:600;padding:0 14px 9px 0;font-size:13px}
+.log td{border-top:1px solid var(--line);padding:11px 14px 11px 0;vertical-align:top;overflow-wrap:anywhere}
+.log td small{display:block;color:var(--dim)}
+.log time{white-space:nowrap}
+
+dialog{margin:auto;width:min(620px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:var(--surface);color:var(--ink);border:1px solid #6a3340;border-radius:8px;padding:0}
+dialog::backdrop{background:rgba(8,1,3,.78)}
+dialog form{padding:24px;display:grid;gap:18px}
+dialog h2{font-size:22px}
+dialog .end{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+#pop{width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;border:0;border-radius:0;background:radial-gradient(circle at 50% 34%,#4a0813,#14050a 70%)}
+#pop.hot{background:radial-gradient(circle at 50% 34%,#ff1f3d,#8d0015 55%,#3b0009)}
+#pop>div{min-height:100%;display:grid;place-content:center;justify-items:center;gap:18px;text-align:center;padding:32px 22px;max-width:760px;margin:auto}
+#pop h2{font-size:clamp(28px,5.4vw,52px);overflow-wrap:anywhere}#pop .pre{font-size:18px;max-width:60ch}#pop .emblem{width:92px}#pop .btn{min-height:52px;padding-inline:28px;margin-top:8px}
+#pop.hot .emblem path{stroke:#fff}#pop.hot .btn.go{background:#fff;border-color:#fff;color:#7a0012}
+summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#2a070e;font-weight:650;padding:11px 18px;border-radius:var(--r);z-index:50;max-width:calc(100vw - 32px)}
+#offline{position:fixed;inset:0 0 auto;background:var(--amber);color:#1e1000;text-align:center;font-weight:650;padding:6px 14px;z-index:40;font-size:14px}
+
+@media(max-width:860px){
+  #gate{display:block;background:radial-gradient(ellipse 120% 52% at 50% 18%,#660617 0,#2b050d 50%,#0c0205 100%)}
+  #gate .art{height:31vh;min-height:200px}
+  #gate .tri{width:min(88vw,39vh)}
+  #gate main{padding:6px 22px 30px;margin:auto}
+  .doors{margin:14px 0 10px;gap:8px}.doors div{padding:9px 10px;font-size:12.8px;white-space:nowrap}
+  #side .end .btn{min-height:34px;padding:4px 10px}
+  #app{display:block}
+  #side{position:sticky;height:auto;padding:12px 0 0;gap:10px;border-right:0;border-bottom:1px solid var(--line);z-index:5;overflow:visible}
+  #side .who{padding:0 16px}.who .emblem{width:38px;height:38px}
+  #nav{display:flex;overflow-x:auto;padding:0 12px 10px;scrollbar-width:none}
+  #nav button{white-space:nowrap;padding:8px 13px}
+  #side .end{position:absolute;right:10px;top:12px;margin:0;padding:0;display:flex;gap:6px}
+  #side .end .small{display:none}
+  #view{padding:24px 16px 70px}
+  .file>button{grid-template-columns:auto minmax(0,1fr);gap:8px 14px;padding:14px}
+  .file .right{grid-column:2;flex-wrap:wrap;gap:8px 14px}
+  .grid th:first-child{min-width:150px;padding-left:12px}.grid th small{display:none}
+  .file .inside{grid-template-columns:minmax(0,1fr);gap:20px}
+  .chat{grid-template-columns:minmax(0,1fr)}
+  .chat .threads{border-right:0;border-bottom:1px solid var(--line);max-height:180px}
+  .pair{grid-template-columns:1fr}
+  .navgroup{display:none}
+  .tiles{grid-template-columns:1fr 1fr}.tile:nth-child(3){border-left:0}.tile:nth-child(n+3){border-top:1px solid var(--line)}
+  .log thead{display:none}
+  .log,.log tbody,.log tr,.log td{display:block}
+  .log tr{border-top:1px solid var(--line);padding:12px 0}
+  .log td{border:0;padding:1px 0}
+  dialog form{padding:18px}
+}
+@media(max-width:420px){.seg.words{grid-auto-flow:row;grid-template-columns:1fr 1fr}.seg.words label{border-top:1px solid var(--line)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="offline" hidden role="status">Connection lost. Trying to reconnect.</div>
+<div id="root"></div>
+<div id="toast" hidden role="status"></div>
+<dialog id="dlg"></dialog>
+<dialog id="pop" aria-labelledby="popT"></dialog>
+<script>
+'use strict';
+const VERSION = '1.0.0';
+const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
+const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
+const STATUS = { planned: 'Planned', active: 'Active', completed: 'Completed', cancelled: 'Cancelled' };
+const ROLE = { personnel: 'Personnel', operator: 'Operator', executive: 'Executive' };
+// Rows of the two permission tables. [name, explanation]
+const POWERS = {
+  reach: ['Highest clearance', 'Sees, posts to and manages people up to this clearance'],
+  missionMax: ['Highest mission level', 'Can post missions up to this level'],
+  announcements: ['Post announcements', 'And change their own'],
+  missions: ['Post missions', 'And accept people who ask to join them'],
+  editOthers: ['Change posts by others', 'Edit or delete what other operators posted'],
+  signins: ['See personnel sign-ins', 'Time, location, IP address and device'],
+  chatNames: ['See names in main chat', 'Who wrote each message'],
+  chatDelete: ['Delete chat messages', 'In the main chat'],
+  maintenance: ['Control maintenance', 'Close the site to personnel'],
+  personnel: ['Open the Personnel page', 'Change nicknames, clearance and access'],
+  addCodes: ['Add personnel codes', 'Also needs Open the Personnel page'],
+  idle: ['Sign out when idle', 'After this long without touching anything'],
+};
+const PERMS = {
+  missions: ['See missions', 'At or below their own clearance'],
+  join: ['Ask to join missions', 'Required missions are always open to them'],
+  participants: ['See who is taking part', 'Names on each mission'],
+  announcements: ['See announcements', 'At or below their own clearance'],
+  chatRead: ['Read main chat', ''],
+  chatWrite: ['Write in main chat', 'Needs Read main chat'],
+  chatNames: ['See names in main chat', 'Who wrote each message'],
+  chatDelete: ['Delete chat messages', 'In the main chat'],
+  ask: ['Ask about announcements', 'Private questions to whoever posted it'],
+  message: ['Message executives', 'A private conversation with you'],
+  idle: ['Sign out when idle', 'After this long without touching anything'],
+};
+
+/* ── small helpers ── */
+const $ = (s, r = document) => r.querySelector(s);
+// Text always goes in as text, never as markup, so nothing anyone types can run.
+function h(tag, props, ...kids) {
+  const [name, ...cls] = tag.split('.');
+  const e = document.createElement(name || 'div');
+  if (cls.length) e.className = cls.join(' ');
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'value' || k === 'checked') e[k] = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...kids.flat(9).filter((x) => x != null && x !== false));
+  return e;
+}
+const store = {
+  get(area, k) { try { return window[area].getItem(k); } catch { return null; } },
+  set(area, k, v) { try { v == null ? window[area].removeItem(k) : window[area].setItem(k, v); } catch { /* private window */ } },
+};
+const memoryDevice = crypto.randomUUID?.() || String(Math.random());
+function deviceId() {
+  let d = store.get('localStorage', 'sci.device');
+  if (!d) { d = memoryDevice; store.set('localStorage', 'sci.device', d); }
+  return d;
+}
+const when = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: new Date(t).getFullYear() === new Date().getFullYear() ? undefined : 'numeric', hour: '2-digit', minute: '2-digit' });
+const place = (e) => [e.city, e.region !== e.city && e.region, e.country].filter(Boolean).join(', ') || 'Unknown location';
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
+let toastTimer;
+function toast(text) { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3200); }
+
+// The emblem is five nested triangles, one per level, lit up to yours.
+const SIZES = [24, 42, 60, 78, 96];
+function emblem(lit) {
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 200 200'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'emblem');
+  SIZES.forEach((s, i) => {
+    const p = document.createElementNS(ns, 'path'), x = s * .866;
+    p.setAttribute('d', `M100 ${118 - s}L${100 + x} ${118 + s / 2}L${100 - x} ${118 + s / 2}Z`); if (i < lit) p.setAttribute('class', 'lit'); svg.append(p);
+  });
+  return svg;
+}
+// The entrance: the same triangles as glowing solid frames, turning in depth.
+function spinner() {
+  const c = h('canvas.tri', { 'aria-hidden': 'true' }), g = c.getContext('2d'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const st = { lit: 0, busy: false, open: false }, glow = SIZES.map(() => 0);
+  const sparks = Array.from({ length: 46 }, () => ({ a: Math.random() * 6.28, r: 40 + Math.random() * 105, y: Math.random() * 240 - 120, v: .1 + Math.random() * .3, s: .4 + Math.random() * 1.3 }));
+  let angle = .55, last = performance.now(), speed = .42;
+  function frame(now) {
+    if (!c.isConnected) return;
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    speed += ((st.open ? 2.6 : st.busy ? 4.2 : .42) - speed) * Math.min(1, dt * 3); if (!calm) angle += dt * speed;
+    const size = c.clientWidth, d = Math.min(2, devicePixelRatio || 1);
+    if (c.width !== Math.round(size * d)) c.width = c.height = Math.round(size * d);
+    const k = c.width / 290, mid = c.width / 2; g.clearRect(0, 0, c.width, c.height); g.globalCompositeOperation = 'lighter'; g.lineJoin = g.lineCap = 'round';
+    const tilt = .2 + Math.sin(now / 3800) * .09;
+    const at = (x, y, z, turn) => { const X = x * Math.cos(turn) + z * Math.sin(turn), Z0 = z * Math.cos(turn) - x * Math.sin(turn), Y = y * Math.cos(tilt) - Z0 * Math.sin(tilt), Z = y * Math.sin(tilt) + Z0 * Math.cos(tilt), p = 420 / (420 + Z); return [mid + X * p * k, mid + (Y + 12) * p * k, Z]; };
+    for (const q of sparks) { if (!calm) { q.a += q.v * dt * (1 + speed); q.y -= dt * 9 * q.s; if (q.y < -125) q.y = 125; } const [x, y, z] = at(Math.cos(q.a) * q.r, q.y, Math.sin(q.a) * q.r, 0); g.fillStyle = `rgba(255,70,80,${Math.max(.08, .55 - z / 260) * (1 - Math.abs(q.y) / 130)})`; g.beginPath(); g.arc(x, y, q.s * k, 0, 6.3); g.fill(); }
+    SIZES.forEach((s, i) => {
+      glow[i] += ((i < st.lit ? 1 : 0) - glow[i]) * Math.min(1, dt * 7);
+      const turn = angle * (i % 2 ? -1 : 1) * (1 - i * .11) + i * .42, x = s * .866, depth = 5 + i * 1.6, hot = glow[i];
+      const pts = [[0, -s], [x, s / 2], [-x, s / 2]], A = pts.map(([a, b]) => at(a, b, -depth, turn)), B = pts.map(([a, b]) => at(a, b, depth, turn));
+      const edge = (p, q, w, al) => { const near = Math.max(.25, Math.min(1, .72 - (p[2] + q[2]) / (s * 3.4)));
+        for (const [ww, aa, col] of [[w * 5.5, .07, '255,20,45'], [w * 2.4, .2, '255,28,52'], [w, .95, hot > .5 ? '255,190,180' : '255,58,76']]) { g.strokeStyle = `rgba(${col},${aa * al * near * (.72 + hot * .5)})`; g.lineWidth = ww * k; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); } };
+      g.fillStyle = `rgba(255,20,45,${.035 + hot * .07})`; g.beginPath(); A.forEach((p, n) => g[n ? 'lineTo' : 'moveTo'](p[0], p[1])); g.fill();
+      for (let n = 0; n < 3; n++) { edge(A[n], A[(n + 1) % 3], 1.9, 1); edge(B[n], B[(n + 1) % 3], 1.9, .8); edge(A[n], B[n], 1.3, .7); }
+    });
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  return Object.assign(c, { st });
+}
+const lvl = (n) => h('span.lvl', null, h('i', { 'aria-hidden': 'true' }, [1, 2, 3, 4, 5].map((i) => h('b' + (i <= n ? '.on' : '')))), `Level ${n}`);
+const stamp = (l) => h('span.stamp.l' + LABELS.indexOf(l), null, l);
+
+/* ── server ── */
+let session = null, data = null, tab = '', socket = null, retry = 0, loading = false, again = false;
+try { session = JSON.parse(store.get('sessionStorage', 'sci.session')); } catch { /* none */ }
+async function api(action, body) {
+  let res, out;
+  try {
+    // text/plain keeps this a simple request, so the browser needs no extra round trip.
+    res = await fetch(API + '/api', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...body, action, token: session?.token }) });
+    out = await res.json();
+  } catch { throw Object.assign(new Error('SC Intelligence could not be reached. Check your connection and try again.'), { offline: true }); }
+  if (!res.ok) throw Object.assign(new Error(out.error || 'Something went wrong. Try again.'), { status: res.status, data: out });
+  return out;
+}
+async function refresh() {
+  if (!session) return;
+  if (loading) { again = true; return; }
+  loading = true;
+  try {
+    const token = session.token, next = await api('sync', { active: Date.now() - lastTouch < 60000 });
+    if (session?.token === token) { data = next; $('#offline').hidden = true; render(); showPopup(); }
+  } catch (e) {
+    if (e.offline) $('#offline').hidden = false;
+    else if ([401, 403, 423].includes(e.status)) leave(e.message, e.data);
+  }
+  loading = false;
+  if (again) { again = false; refresh(); }
+}
+function connect() {
+  if (!session || socket) return;
+  const ws = socket = new WebSocket(API.replace(/^http/, 'ws') + '/live', ['sci', session.token]);
+  ws.onopen = () => { retry = 0; refresh(); };
+  ws.onmessage = (m) => { if (m.data === 'changed') refresh(); };
+  ws.onclose = () => { if (socket !== ws) return; socket = null; if (session) setTimeout(() => { refresh(); connect(); }, Math.min(30000, 1500 * 2 ** retry++)); };
+}
+setInterval(() => { if (socket?.readyState === 1) socket.send('ping'); }, 30000);
+setInterval(() => { if (!document.hidden) refresh(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+// Signing out after a quiet spell. The server checks this too.
+let lastTouch = Date.now(), warned = false;
+for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, () => { lastTouch = Date.now(); warned = false; }, { passive: true, capture: true });
+setInterval(async () => {
+  const limit = session && data?.me.idle * 60000; if (!limit) return;
+  const left = lastTouch + limit - Date.now();
+  if (left <= 0) { try { await api('signOut'); } catch { /* leaving anyway */ } if (session) leave(`You were signed out after ${plural(data.me.idle, 'minute')} without activity.`); }
+  else if (left < 30000 && !warned) { warned = true; toast('Still there? You are about to be signed out.'); }
+}, 3000);
+// Fetches the newest data, and the newest page if the site was updated.
+async function refreshAll(btn) {
+  btn.disabled = true; btn.textContent = 'Refreshing';
+  await refresh();
+  let latest = null;
+  try { latest = (await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' })).text()).match(/const VERSION = '([^']+)'/)?.[1]; } catch { /* offline */ }
+  if (latest && latest !== VERSION) { toast(`Updating to version ${latest}`); setTimeout(() => location.replace(location.pathname + '?v=' + latest), 700); return; }
+  toast(latest ? `Everything is up to date. Version ${VERSION}` : `Refreshed. Version ${VERSION}`);
+  render();
+}
+function leave(message, info) {
+  session = data = null; store.set('sessionStorage', 'sci.session', null);
+  const ws = socket; socket = null; ws?.close();
+  for (const k in drafts) delete drafts[k];
+  Object.assign(logs, { key: '', rows: [], more: false }); opened.clear(); thread = null;
+  for (const d of document.querySelectorAll('dialog')) if (d.open) d.close();
+  gate(message, info);
+}
+// Runs a button's work: blocks double taps, reports the result.
+async function run(btn, action, body, done) {
+  btn.disabled = true;
+  try { const r = await api(action, body); if (done) toast(done); await refresh(); return r || true; }
+  catch (e) { toast(e.message); if (e.status === 401 || e.status === 423) leave(e.message, e.data); return null; }
+  finally { btn.disabled = false; }
+}
+function sure(label, ask, fn, cls = '.quiet') {
+  let t;
+  return h('button.btn.sm' + cls, { type: 'button', onclick(ev) {
+    const b = ev.currentTarget;
+    if (b.classList.contains('armed')) { clearTimeout(t); b.classList.remove('armed'); b.textContent = label; fn(b); return; }
+    b.classList.add('armed'); b.textContent = ask;
+    t = setTimeout(() => { b.classList.remove('armed'); b.textContent = label; }, 3500);
+  } }, label);
+}
+
+/* ── entrance ── */
+let role = 'personnel', waiting = null;
+const untilText = (s) => (s.until ? ` Reopens ${when(s.until)}.` : '');
+function statusNotice(s) {
+  if (s?.lockdown) return h('div.notice.hot', null, h('b', null, 'The system is locked down. '), (s.lockdown.reason || 'Only executives can sign in.') + untilText(s.lockdown));
+  if (s?.maintenance) return h('div.notice', null, h('b', null, 'Maintenance in progress. '), (s.maintenance.reason || 'Personnel cannot sign in right now.') + untilText(s.maintenance));
+  return null;
+}
+function gate(message, info) {
+  clearTimeout(waiting);
+  const err = h('p.err', { role: 'alert' }, message || ''), status = h('div', null, statusNotice(info)), doors = h('div.doors');
+  const showDoors = (s) => doors.replaceChildren(...[['Personnel menu', s && (s.lockdown || s.maintenance)], ['Operator menu', s && s.lockdown]].map(([n, shut]) => h('div' + (!s ? '' : shut ? '.shut' : '.free'), null, h('span', null, n), h('b', null, !s ? 'Checking' : shut ? 'Locked' : 'Open'))));
+  showDoors(info);
+  const clock = h('time.wide'), zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local time', offset = new Intl.DateTimeFormat('en-GB', { timeZoneName: 'shortOffset' }).formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value || '';
+  const tick = () => { clock.textContent = new Date().toLocaleTimeString('en-GB'); if (!clock.closest('#root') && clock.dataset.on) clearInterval(timer); clock.dataset.on = 1; }, timer = setInterval(tick, 1000); tick();
+  const code = h('input.code', { type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: 64, placeholder: 'Enter your code', 'aria-label': 'Access code' });
+  const go = h('button.btn.go', { type: 'submit' }, 'Sign in'), art = spinner();
+  const form = h('form', { onsubmit(ev) { ev.preventDefault(); attempt(); } },
+    h('div.seg', { role: 'radiogroup', 'aria-label': 'Entrance' }, Object.entries(ROLE).map(([k, v]) => h('label', null, h('input', { type: 'radio', name: 'role', value: k, checked: k === role, onchange() { role = k; err.textContent = ''; code.focus(); } }), v))),
+    code, go, err);
+  async function attempt() {
+    if (!code.value.trim()) { err.textContent = 'Enter your access code.'; code.focus(); return; }
+    go.disabled = true; go.textContent = 'Checking'; err.textContent = ''; art.st.busy = true;
+    try {
+      const s = await api('signIn', { role, code: code.value, device: deviceId() });
+      session = { token: s.token, role: s.role, name: s.name };
+      store.set('sessionStorage', 'sci.session', JSON.stringify(session));
+      art.st.busy = false; go.textContent = `Welcome, ${s.name}`;
+      const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+      for (let i = 0; i < s.clearance; i++) { art.st.lit = i + 1; if (!calm) await new Promise((r) => setTimeout(r, 130)); }
+      art.st.open = true; if (!calm) await new Promise((r) => setTimeout(r, 620));
+      tab = ''; enter();
+    } catch (e) {
+      art.st.busy = false; go.disabled = false; go.textContent = 'Sign in';
+      if (e.data?.pending) return hold(code.value);
+      if (e.status === 423) { status.replaceChildren(statusNotice(e.data) || ''); showDoors(e.data); }
+      err.textContent = e.message;
+      if (e.status === 401) { code.select(); form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake'); }
+    }
+  }
+  function hold(value) {
+    const note = h('div.stack', { role: 'status' }, h('h2', null, 'Waiting for approval'),
+      h('p', null, 'Your code is right, but this device is new. Once it is approved, this page opens by itself.'),
+      h('p.dim', null, 'Keep this page open, or come back later and sign in again from this device.'),
+      h('button.btn', { type: 'button', onclick() { gate(); } }, 'Use a different code'));
+    note.style.marginTop = '20px';
+    form.replaceWith(note); art.st.busy = true;
+    const check = async () => {
+      if (!note.isConnected) return;
+      try {
+        const s = await api('signIn', { role, code: value, device: deviceId() });
+        if (!note.isConnected) return;
+        session = { token: s.token, role: s.role, name: s.name };
+        store.set('sessionStorage', 'sci.session', JSON.stringify(session)); tab = ''; enter();
+      } catch (e) { if (!note.isConnected) return; if (e.data?.pending || e.offline) waiting = setTimeout(check, 10000); else gate(e.message, e.data); }
+    };
+    waiting = setTimeout(check, 10000);
+  }
+  $('#root').replaceChildren(h('div', { id: 'gate' }, h('i.beam.b1'), h('i.beam.b2'), h('i.beam.b3'), h('div.art', null, art),
+    h('main', null, h('h1', null, 'SC Intelligence'), h('p.dim', { style: 'margin-top:8px' }, 'Version ' + VERSION), doors, status, form,
+      h('p.hint', { style: 'margin-top:4px' }, 'Every sign-in is recorded with its IP address, approximate location and device.'),
+      h('div.local', null, clock, h('span.dim', null, `${zone.replaceAll('_', ' ')} ${offset}`)), h('p.by', null, 'Made by Puro')) ));
+  if (matchMedia('(pointer:fine)').matches) code.focus();
+  if (!info) api('status').then((s) => { if (status.isConnected) { status.replaceChildren(statusNotice(s) || ''); showDoors(s); } }).catch((e) => { if (!err.textContent) err.textContent = e.message; });
+}
+
+/* ── frame ── */
+const drafts = {}, opened = new Set(), logs = { key: '', rows: [], more: false };
+let thread = null, filter = 'open', logKind = 'all';
+function tabs() {
+  const me = data.me, p = me.powers, can = me.can, x = me.role === 'executive';
+  const pending = (l) => (l || []).filter((u) => u.locked).length + (l || []).reduce((n, u) => n + u.devices.filter((d) => !d.ok).length, 0);
+  const todo = data.missions.reduce((n, m) => n + (live(m) ? (m.must && m.joined !== 'joined' ? 1 : 0) + (m.own || x ? m.roster.filter((r) => r.state === 'requested').length : 0) : 0), 0);
+  const news = data.announcements.reduce((n, a) => n + unseen(a) + (a.acked === false ? 1 : 0), 0);
+  // The fifth entry is the heading a page sits under. Only the executive menu is long enough to need them.
+  return [
+    x && ['overview', 'Home', overview],
+    can.missions && ['missions', 'Missions', missions, todo, 'Posts'],
+    can.announcements && ['announcements', 'Announcements', announcements, news, 'Posts'],
+    can.chatRead && ['chat', 'Main chat', chat, 0, 'Posts'],
+    x && ['popups', 'Broadcast', popups, 0, 'Posts'],
+    data.personnel && ['personnel', 'Personnel', () => accounts('personnel'), 0, 'People'],
+    x && ['operators', 'Operators', () => accounts('operator'), 0, 'People'],
+    x && ['bindings', 'Device bindings', bindings, pending(data.personnel) + pending(data.operators), 'People'],
+    can.message && ['messages', x ? 'Messages to you' : 'Message executive admin', messages, data.unread, 'People'],
+    !x && p.signins && ['signins', 'Personnel sign-ins', () => logView('signin')],
+    x && ['perms', 'What each level can do', permissions, 0, 'Control'],
+    x && ['alerts', 'Email alerts', alerts, 0, 'Control'],
+    (x || p.maintenance) && ['system', x ? 'Lockdown and security' : 'Maintenance', system, 0, 'Control'],
+    x && ['execlog', 'Executive log', () => logView(logKind), 0, 'Control'],
+  ].filter(Boolean);
+}
+const live = (m) => ['active', 'planned'].includes(m.status);
+function enter() {
+  $('#root').replaceChildren(h('div', { id: 'app' }, h('header', { id: 'side' }), h('main', { id: 'view' }, h('p.dim', null, 'Opening your files'))));
+  refresh(); connect();
+}
+function render() {
+  if (!data || !$('#app')) return;
+  const all = tabs(), cur = all.find((t) => t[0] === tab) || all[0], me = data.me;
+  tab = cur?.[0] || '';
+  // Keep whatever is being typed in place while live updates redraw the page.
+  const a = document.activeElement, key = a?.dataset?.k, sel = key && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
+  const navX = $('#nav')?.scrollLeft || 0;
+  $('#side').replaceChildren(
+    h('div.who', null, emblem(me.level || me.clearance), h('div', null, h('b.wide', null, me.name), h('span.small.dim', null, me.role === 'personnel' ? `Clearance level ${me.clearance}` : me.role === 'operator' ? `Operator level ${me.level}` : 'Full access'))),
+    h('nav', { id: 'nav', 'aria-label': 'Menu' }, all.flatMap(([id, name, , n, group], i) => [me.role === 'executive' && group && group !== all[i - 1]?.[4] && h('span.navgroup', null, group), h('button', { type: 'button', 'aria-current': id === tab ? 'page' : null, 'data-k': 'nav-' + id, onclick() { tab = id; render(); scrollTo(0, 0); } }, name, n ? h('span.count', null, String(n)) : null)])),
+    h('div.end', null, h('button.btn.sm', { type: 'button', onclick(e) { refreshAll(e.currentTarget); } }, 'Refresh'), h('button.btn.sm', { type: 'button', async onclick() { try { await api('signOut'); } catch { /* leaving anyway */ } leave('You are signed out.'); } }, 'Sign out'), h('span.small.dim', null, `Version ${VERSION}`), h('span.small.dim', null, 'Made by Puro')));
+  $('#nav').scrollLeft = navX;
+  const navBtn = $('#nav [aria-current]');
+  if (navBtn && innerWidth <= 860) { const n = $('#nav'); if (navBtn.offsetLeft < n.scrollLeft || navBtn.offsetLeft + navBtn.offsetWidth > n.scrollLeft + n.clientWidth) n.scrollLeft = navBtn.offsetLeft - 16; }
+  const flow = $('.flow'), atEnd = !flow || flow.scrollHeight - flow.scrollTop - flow.clientHeight < 60, flowY = flow?.scrollTop;
+  const view = [data.lockdown && me.role === 'executive' ? h('div', { style: 'margin-bottom:24px' }, statusNotice({ lockdown: data.lockdown })) : null, cur ? cur[2]() : h('div.empty', null, 'Nothing is open to your clearance level right now.')].flat(9).filter(Boolean);
+  $('#view').replaceChildren(...view);
+  if ($('.flow')) $('.flow').scrollTop = atEnd ? 1e6 : flowY;
+  if (key) { const e = [...document.querySelectorAll('#app [data-k]')].find((n) => n.dataset.k === key); if (e) { e.focus({ preventScroll: true }); if (sel?.[0] != null) try { e.setSelectionRange(...sel); } catch { /* not a text box */ } } }
+}
+const head = (title, text, ...actions) => h('div.head', null, h('div', null, h('h1', null, title), text && h('p', null, text)), actions.length ? h('div.row', null, actions) : null);
+const keep = (tag, k, props) => h(tag, { ...props, 'data-k': k, value: drafts[k] ?? props?.value ?? '', oninput(e) { drafts[k] = e.target.value; } });
+
+/* ── forms ── */
+function openForm(title, fields, save, submit) {
+  const d = $('#dlg'), err = h('p.err', { role: 'alert' });
+  const go = h('button.btn.go', { type: 'submit' }, submit);
+  const form = h('form', { async onsubmit(ev) {
+    ev.preventDefault(); go.disabled = true; err.textContent = '';
+    try { const text = await save(new FormData(form)); d.close(); toast(text); refresh(); }
+    catch (e) { if (e.status === 401 || e.status === 423) leave(e.message, e.data); else { err.textContent = e.message; err.scrollIntoView({ block: 'nearest' }); } }
+    go.disabled = false;
+  } }, h('h2', null, title), fields, err, h('div.end', null, h('button.btn.quiet', { type: 'button', onclick() { d.close(); } }, 'Cancel'), go));
+  d.replaceChildren(form); d.showModal();
+}
+const field = (label, hint, input) => h('label.field', null, label, input, hint && h('small', null, hint));
+const check = (name, label, hint, on, value) => h('label.check', null, h('input', { type: 'checkbox', name, value: value || 'on', checked: !!on }), h('span', null, label, hint && h('small', null, hint)));
+const choose = (legend, name, opts, cur, hint, cls = '') => h('fieldset', null, h('legend', null, legend), h('div.seg' + cls, null, opts.map(([v, l]) => h('label', null, h('input', { type: 'radio', name, value: v, checked: String(v) === String(cur) }), l))), hint && h('p.hint', { style: 'margin-top:6px' }, hint));
+const levelPick = (cur, hint) => choose('Clearance level', 'clearance', [1, 2, 3, 4, 5].filter((n) => n <= data.me.powers.reach).map((n) => [n, String(n)]), cur, hint);
+const labelPick = (cur) => choose('Classification', 'label', LABELS.map((l) => [l, l]), cur || LABELS[0], 'A name shown on the file. It does not change who can open it.', '.words');
+const namePick = (cur, kind) => data.me.role === 'executive'
+  ? choose('Posted by', 'disclose', [['yes', 'Executive'], ['no', 'Unknown operator']], cur === false ? 'no' : 'yes')
+  : choose('Show who posted this', 'disclose', [['yes', data.me.name], ['no', 'Undisclosed']], cur === false ? 'no' : 'yes', `Undisclosed shows "Unknown operator" to everyone. Executives can still see it was you.`);
+const extras = (o) => [
+  field('Extra notes', 'Optional. Anything else worth knowing.', h('textarea', { name: 'notes', rows: 3, maxlength: 3000, value: o?.notes || '' })),
+  field('How to contact the person in charge', 'Optional. Everyone who can open this will see it, so leave your name out if you post undisclosed.', h('input', { name: 'contact', maxlength: 300, placeholder: 'Discord, radio channel, or Message executive admin', value: o?.contact || '' }))];
+const more = (o) => [o.notes && h('div', { style: 'margin-top:20px' }, h('h4', null, 'Extra notes'), h('p.pre', null, o.notes)), o.contact && h('div', { style: 'margin-top:20px' }, h('h4', null, 'Contact'), h('p.pre', null, o.contact))];
+const post = (f) => ({ notes: f.get('notes'), contact: f.get('contact'), clearance: Number(f.get('clearance')), label: f.get('label'), disclose: f.get('disclose') === 'yes' });
+
+/* ── missions ── */
+const MISSION_HINT = (n) => (n < 3 ? 'Level 1 and 2 missions are optional. People ask to join and you accept or decline.' : 'Level 3, 4 and 5 missions are required. Choose who must take part below.');
+function missionForm(m) {
+  const hint = h('p.hint', { style: 'margin-top:6px' }), lvls = [1, 2, 3, 4, 5].filter((n) => n <= data.me.powers.missionMax);
+  const need = h('fieldset.panel', null, h('legend', { style: 'padding:0 6px' }, 'Who must take part'),
+    h('div.row', { style: 'gap:2px 20px' }, [1, 2, 3, 4, 5].map((n) => h('label.check', { 'data-lv': n }, h('input', { type: 'checkbox', name: 'reqLevel', value: n, checked: !!m?.reqLevels?.includes(n) }), h('span', null, `Clearance ${n}`)))),
+    data.operatorNames.length ? h('div', { style: 'margin-top:10px;max-height:170px;overflow-y:auto' }, data.operatorNames.map((o) => check('reqOperator', o.name, `Operator level ${o.level}`, m?.reqOperators?.includes(o.id), o.id))) : null,
+    h('div', { style: 'margin-top:14px' }, choose('Demotion if they do not take part', 'demote', [1, 2, 3, 4].map((n) => [n, `${n} ${n === 1 ? 'level' : 'levels'}`]), m?.demote || 1, 'Nobody is demoted automatically. An executive decides from the mission page.', '.words')));
+  const danger = choose('Mission level', 'level', lvls.map((n) => [n, String(n)]), m?.level || 1); danger.append(hint);
+  const see = levelPick(m?.clearance || 1, 'Who can see it: this clearance and above. Everyone below sees nothing.');
+  const update = () => {
+    const n = Number(danger.querySelector(':checked')?.value || 1), c = Number(see.querySelector(':checked')?.value || 1);
+    hint.textContent = MISSION_HINT(n); need.hidden = n < 3;
+    for (const l of need.querySelectorAll('[data-lv]')) l.hidden = Number(l.dataset.lv) < c;
+  };
+  danger.addEventListener('change', update); see.addEventListener('change', update); update();
+  openForm(m ? 'Edit mission' : 'New mission', [
+    field('Mission name', null, h('input', { name: 'title', maxlength: 120, required: true, value: m?.title || '' })),
+    field('What the mission is', 'What they need to know.', h('textarea', { name: 'details', rows: 7, maxlength: 8000, required: true, value: m?.details || '' })),
+    see, danger, need,
+    h('div.pair', null, field('When', null, h('input', { name: 'when', maxlength: 120, placeholder: 'Saturday 21:00', value: m?.when || '' })), field('Where', null, h('input', { name: 'place', maxlength: 120, value: m?.place || '' }))),
+    extras(m),
+    choose('Status', 'status', Object.entries(STATUS), m?.status || 'planned', null, '.words'),
+    labelPick(m?.label), (!m || m.own) && namePick(m?.disclose),
+  ], async (f) => {
+    await api('saveMission', { id: m?.id, title: f.get('title'), details: f.get('details'), status: f.get('status'), when: f.get('when'), place: f.get('place'), level: Number(f.get('level')), reqLevels: f.getAll('reqLevel').map(Number), reqOperators: f.getAll('reqOperator'), demote: Number(f.get('demote')), ...post(f) });
+    return m ? 'Mission saved' : 'Mission published';
+  }, m ? 'Save mission' : 'Publish mission');
+}
+const TONE = { Success: '.green', 'Partial success': '.amber', Failed: '.red' };
+function debriefForm(m) {
+  openForm(m.debrief ? 'Edit debrief' : 'Mission debrief', [
+    h('p.dim', null, live(m) ? `${m.title} will be marked completed and move to Past.` : m.title),
+    choose('How it went', 'outcome', Object.keys(TONE).map((o) => [o, o]), m.debrief?.outcome || 'Success'),
+    field('Report', 'What happened, who did what, and anything to follow up.', h('textarea', { name: 'body', rows: 8, maxlength: 8000, required: true, value: m.debrief?.body || '' })),
+    levelPick(m.debrief?.clearance || Math.min(m.clearance, data.me.powers.reach), 'Who can read the report: this clearance and above, if they can see the mission. Executives always can.'),
+  ], async (f) => { await api('saveDebrief', { id: m.id, outcome: f.get('outcome'), body: f.get('body'), clearance: Number(f.get('clearance')) }); return 'Debrief filed'; }, 'File debrief');
+}
+const debriefView = (m) => h('div.call.soft', null, h('div.row', { style: 'justify-content:space-between' }, h('div.row', null, h('b', null, 'Debrief'), h('span.state' + TONE[m.debrief.outcome], null, m.debrief.outcome)), lvl(m.debrief.clearance)), h('p.pre', null, m.debrief.body), h('p.small.dim', null, `Filed ${when(m.debrief.at)}`));
+const danger = (n) => h('span.danger.wide.d' + n, { title: `Mission level ${n}` }, h('span', null, String(n)));
+const rank = (u) => (u.role === 'operator' ? h('span.small.dim', null, `Operator level ${u.level}`) : lvl(u.clearance));
+function answer(m) {
+  if (!live(m)) return m.joined === 'joined' ? h('div.call.ok', null, h('b', null, 'You took part in this mission.')) : null;
+  const k = 'note-' + m.id, send = (label, done) => [keep('input', k, { maxlength: 500, placeholder: 'Anything the publisher should know (optional)', 'aria-label': 'Note to the publisher' }),
+    h('div', null, h('button.btn.go', { type: 'button', async onclick(e) { if (await run(e.currentTarget, 'joinMission', { id: m.id, note: drafts[k] || '' }, done)) { delete drafts[k]; } } }, label)),
+    h('p.hint', null, 'Your nickname, level and note go to the publisher and the executives.')];
+  const leaveBtn = sure('Leave mission', 'Tap again to leave', (b) => run(b, 'leaveMission', { id: m.id }, 'You left the mission'));
+  if (m.joined === 'joined') return h('div.call.ok', null, h('b', null, 'You are taking part.'), !m.must && h('div', null, leaveBtn));
+  if (m.must) return h('div.call', null, h('div', null, h('b', null, 'You are required to take part. '), `Missing it can cost you ${plural(m.demote, 'level')}.`), send('Join mission', 'You joined the mission'));
+  if (m.joined === 'requested') return h('div.call.soft', null, h('b', null, 'Request sent. Waiting for an answer.'), h('div', null, sure('Withdraw request', 'Tap again to withdraw', (b) => run(b, 'leaveMission', { id: m.id }, 'Request withdrawn'))));
+  if (m.joined === 'declined') return h('div.call.soft', null, 'Your request to join was declined.');
+  return data.me.can.join ? h('div.call.soft', null, h('b', null, 'This mission is optional.'), send('Ask to join', 'Request sent')) : null;
+}
+function roster(m) {
+  const x = data.me.role === 'executive', order = { requested: 0, joined: 1, declined: 2 }, word = { requested: ['Wants to join', '.amber'], joined: ['Taking part', '.green'], declined: ['Declined', '.red'] };
+  return h('div.roster', null, h('h4', null, 'Who is in'),
+    m.roster.length ? h('div.list', null, [...m.roster].sort((a, b) => order[a.state] - order[b.state]).map((r) => h('div.item.row', null,
+      h('div.grow', { style: 'min-width:200px' }, h('div.row', null, h('b', null, r.name), rank(r), h('span.state' + word[r.state][1], null, word[r.state][0])), r.note && h('p.pre', null, r.note),
+        h('div.facts', null, h('span', null, when(r.at)), x && [r.place, r.ip, r.device].filter(Boolean).map((t) => h('span', null, t)))),
+      r.state !== 'joined' && h('button.btn.sm.go', { type: 'button', onclick(e) { run(e.currentTarget, 'decideJoin', { id: m.id, key: r.key, accept: true }, `${r.name} accepted`); } }, 'Accept'),
+      r.state === 'requested' && h('button.btn.sm', { type: 'button', onclick(e) { run(e.currentTarget, 'decideJoin', { id: m.id, key: r.key }, `${r.name} declined`); } }, 'Decline')))) : h('p.dim', null, 'Nobody has answered yet.'),
+    m.missing.length ? [h('h4', { style: 'margin-top:22px' }, 'Required, but has not joined'), h('div.list', null, m.missing.map((r) => h('div.item.row', null, h('div.grow.row', null, h('b', null, r.name), rank(r)),
+      r.demoted ? h('span.red.state', null, 'Demoted') : x && (r.level || r.clearance) > 1 ? sure(`Demote ${plural(m.demote, 'level')}`, 'Tap again to demote', (b) => run(b, 'demote', { id: m.id, key: r.key }, `${r.name} demoted`), '') : null)))] : null);
+}
+function missions() {
+  const me = data.me, can = me.role !== 'personnel' && me.powers.missions;
+  const list = data.missions.filter((m) => (filter === 'open' ? live(m) : !live(m))), past = data.missions.filter((m) => !live(m)).length;
+  return [
+    head('Missions', me.role === 'personnel' ? `You are cleared for level ${me.clearance} and below.` : 'The number is the mission level. From level 3, the people chosen must take part.', can && h('button.btn.go', { type: 'button', onclick() { missionForm(); } }, 'New mission')),
+    past || filter !== 'open' ? h('div.seg', { style: 'max-width:340px;margin-bottom:18px' }, [['open', 'Current'], ['past', `Past (${past})`]].map(([k, l]) => h('label', null, h('input', { type: 'radio', name: 'filter', checked: filter === k, 'data-k': 'filter-' + k, onchange() { filter = k; render(); } }), l))) : null,
+    list.length ? h('div', null, list.map((m) => {
+      const open = opened.has(m.id), asks = m.roster?.filter((r) => r.state === 'requested').length;
+      return h('article.file', null,
+        h('button', { type: 'button', 'aria-expanded': String(open), 'data-k': 'm-' + m.id, onclick() { open ? opened.delete(m.id) : opened.add(m.id); render(); } }, danger(m.level),
+          h('div', null, h('h3', null, m.title), h('div.facts', null, h('span.state' + (m.status === 'active' ? '.green' : ''), null, STATUS[m.status]), m.when && h('span', null, m.when),
+            live(m) && m.must && m.joined !== 'joined' && h('span.new', null, 'You must take part'), m.joined === 'joined' && h('span.green.state', null, 'Taking part'), m.joined === 'requested' && h('span', null, 'Request sent'), asks ? h('span.new', null, `${plural(asks, 'request')} to answer`) : null)),
+          h('div.right', null, stamp(m.label), lvl(m.clearance))),
+        open && h('div.inside', null,
+          h('div', null, h('h4', null, 'What you need to know'), h('p.pre', null, m.details), more(m), m.debrief && debriefView(m), me.role !== 'executive' && !m.own && answer(m), m.roster && roster(m),
+            m.going && h('div.roster', null, h('h4', null, 'Taking part'), h('p', null, m.going.join(', ') || 'Nobody yet')),
+            can && m.editable && h('div.row', { style: 'margin-top:22px' }, h('button.btn.sm', { type: 'button', onclick() { missionForm(m); } }, 'Edit mission'), h('button.btn.sm' + (live(m) ? '.go' : ''), { type: 'button', onclick() { debriefForm(m); } }, m.debrief ? 'Edit debrief' : live(m) ? 'Complete and debrief' : 'Write debrief'), sure('Delete', 'Tap again to delete', (b) => run(b, 'deleteMission', { id: m.id }, 'Mission deleted')))),
+          h('dl', null, [['Mission level', `${m.level}, ${m.level >= 3 ? 'required' : 'optional'}`], m.level >= 3 && ['Must take part', [m.reqLevels.length && `Clearance ${m.reqLevels.join(', ')}`, m.reqOperators?.length && data.operatorNames.filter((o) => m.reqOperators.includes(o.id)).map((o) => o.name).join(', ')].filter(Boolean).join(', ') || 'Chosen operators'], m.level >= 3 && ['Demotion if missed', plural(m.demote, 'level')], m.when && ['When', m.when], m.place && ['Where', m.place],
+            ['Posted by', m.realBy && m.realBy !== m.by ? `${m.realBy} (undisclosed)` : m.by], ['Last updated', when(m.updated)]].filter(Boolean).map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b))))));
+    })) : h('div.empty', null, filter === 'past' ? 'No finished missions yet.' : can ? 'No current missions. Publish one and it appears here for everyone cleared to see it.' : 'No current missions for you. New ones appear here by themselves.'),
+  ];
+}
+
+/* ── main chat ── */
+function chat() {
+  const me = data.me, k = 'chat', send = async (ev) => {
+    ev.preventDefault(); const body = (drafts[k] || '').trim(); if (!body) return;
+    const b = ev.target.querySelector('button'); b.disabled = true;
+    try { await api('sendChat', { body }); delete drafts[k]; const box = $('[data-k="chat"]'); if (box) box.value = ''; if ($('.flow')) $('.flow').scrollTop = 1e6; await refresh(); } catch (e) { toast(e.message); }
+    b.disabled = false;
+  };
+  return [head('Main chat', me.can.chatNames ? 'You can see who wrote each message. People at lower levels only see Anonymous.' : 'Your name is hidden here. Executives and some higher levels can still see who wrote a message.'),
+    h('div.chat.solo', null, h('div.talk', null,
+      h('div.flow', null, data.chat.length ? data.chat.map((c) => h('div.msg' + (c.mine ? '.mine' : ''), null, h('div.row.small', { style: 'gap:3px 10px;margin-bottom:3px' }, h('b', null, c.mine ? `${c.from} (you)` : c.from), c.role && (c.role === 'operator' ? h('span', null, 'Operator') : c.clearance && lvl(c.clearance))), h('div.pre', null, c.body),
+        h('div.row', { style: 'gap:10px' }, h('small', null, when(c.at)), c.canDelete && sure('Delete', 'Tap again', (b) => run(b, 'deleteChat', { id: c.id }, 'Message deleted'), '.quiet')))) : h('p.dim', null, 'Nobody has written anything yet.')),
+      me.can.chatWrite ? h('form', { onsubmit: send }, keep('textarea.grow', k, { rows: 1, maxlength: 1000, placeholder: 'Write to everyone', 'aria-label': 'Message', onkeydown: enterSends }), h('button.btn.go', { type: 'submit' }, 'Send')) : h('p.dim', { style: 'padding:14px 20px' }, 'Your clearance level can read this chat but not write in it.')))];
+}
+const enterSends = (e) => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); e.target.form.requestSubmit(); } };
+
+/* ── announcements ── */
+function announcementForm(a) {
+  openForm(a ? 'Edit announcement' : 'New announcement', [
+    field('Title', null, h('input', { name: 'title', maxlength: 120, required: true, value: a?.title || '' })),
+    field('Announcement', null, h('textarea', { name: 'body', rows: 6, maxlength: 4000, required: true, value: a?.body || '' })), extras(a),
+    levelPick(a?.clearance || 1, 'Personnel at this level and above can see it.'), labelPick(a?.label), (!a || a.own) && namePick(a?.disclose),
+    check('pinned', 'Keep at the top', null, a?.pinned),
+  ], async (f) => { await api('saveAnnouncement', { id: a?.id, title: f.get('title'), body: f.get('body'), pinned: f.has('pinned'), ...post(f) }); return a ? 'Announcement saved' : 'Announcement published'; }, a ? 'Save announcement' : 'Publish announcement');
+}
+// Unread answers for the person asking, unread questions for whoever posted it.
+function unseen(a) {
+  return a.asks ? a.asks.filter((m) => !m.mine && !m.seen).length : a.own && a.threads ? a.threads.flatMap((t) => t.messages).filter((m) => m.mine && !m.seen).length : 0;
+}
+function questions(a) {
+  const mine = data.me.role === 'personnel', id = 'ask-' + a.id, open = opened.has(id), rid = 'read-' + a.id, showReads = opened.has(rid), n = unseen(a), total = a.threads?.length || 0;
+  if (!mine && !a.threads) return null;
+  if (open && n && !document.hidden) api('seenAsks', { id: a.id }).catch(() => {});
+  const box = (k, label, action, body) => h('form.askbox', { async onsubmit(ev) {
+    ev.preventDefault(); const text = (drafts[k] || '').trim(); if (!text) return;
+    if (await run(ev.target.querySelector('button'), action, { ...body, body: text }, 'Sent')) { delete drafts[k]; render(); }
+  } }, keep('textarea.grow', k, { rows: 1, maxlength: 1000, placeholder: label, 'aria-label': label, onkeydown: enterSends }), h('button.btn.go', { type: 'submit' }, 'Send'));
+  const lines = (list) => list.map((m) => { const own = mine ? m.mine : !m.mine; return h('div.msg' + (own ? '.mine' : ''), null, !m.mine && h('b.small', null, m.from), h('div.pre', null, m.body), h('small', null, when(m.at) + (own && m.seen ? ', seen' : ''))); });
+  const toggle = (k, isOpen, ...label) => h('button.btn.sm', { type: 'button', 'aria-expanded': String(isOpen), 'data-k': k, onclick() { isOpen ? opened.delete(k) : opened.add(k); render(); } }, label);
+  const badge = n ? h('span.count', { style: 'margin-left:9px;display:inline-block' }, `${n} new`) : null;
+  return h('div', { style: 'margin-top:14px' }, h('div.row', null,
+    mine && (a.acked ? h('span.green.state', null, 'Acknowledged') : h('button.btn.go.sm', { type: 'button', onclick(e) { run(e.currentTarget, 'ackAnnouncement', { id: a.id }, 'Acknowledged'); } }, 'Acknowledge')),
+    mine ? (data.me.can.ask || a.asks.length) && toggle(id, open, a.asks.length ? 'Your private conversation' : 'Ask or tell them something', badge)
+      : [toggle(rid, showReads, `Read by ${a.readBy.length} of ${a.readBy.length + a.notRead.length}`), total ? toggle(id, open, `Private questions (${total})`, badge) : h('span.small.dim', null, 'No private questions')]),
+    showReads && !mine && h('div.asks', null, h('div', null, h('b.green', null, 'Read'), h('p', null, a.readBy.join(', ') || 'Nobody yet')), h('div', null, h('b.amber', null, 'Not read yet'), h('p', null, a.notRead.join(', ') || 'Everyone has read it'))),
+    open && h('div.asks', null, mine ? [h('p.hint', null, 'Only the person who posted this and the executives can see it.'), lines(a.asks), data.me.can.ask && box('a-' + a.id, 'Your question or message', 'askPublisher', { id: a.id })]
+      : a.threads.map((t) => h('div.askthread', null, h('div.row', null, h('b', null, t.name), t.clearance && lvl(t.clearance)), lines(t.messages), !t.gone && box(`a-${a.id}-${t.uid}`, `Reply to ${t.name}`, 'answerAsk', { id: a.id, uid: t.uid })))));
+}
+function announcements() {
+  const me = data.me, can = me.role !== 'personnel' && me.powers.announcements;
+  return [
+    head('Announcements', null, can && h('button.btn.go', { type: 'button', onclick() { announcementForm(); } }, 'New announcement')),
+    data.announcements.length ? h('div.list', null, data.announcements.map((a) => h('article.item', { style: 'padding-block:22px' },
+      h('div.row', { style: 'justify-content:space-between;margin-bottom:8px' }, h('h3', { style: 'font-size:19px;overflow-wrap:anywhere' }, a.title), h('div.row', null, stamp(a.label), lvl(a.clearance))),
+      h('p.pre', { style: 'max-width:72ch' }, a.body), more(a),
+      h('div.facts', { style: 'margin-top:12px' }, a.pinned && h('span.amber', null, 'Pinned'),
+        h('span', null, `${a.by} made this announcement`), a.realBy && a.realBy !== a.by && h('span', null, `Really ${a.realBy}`), h('span', null, when(a.at))),
+      questions(a),
+      can && a.editable && h('div.row', { style: 'margin-top:12px' }, h('button.btn.sm', { type: 'button', onclick() { announcementForm(a); } }, 'Edit'), sure('Delete', 'Tap again to delete', (b) => run(b, 'deleteAnnouncement', { id: a.id }, 'Announcement deleted'))))))
+      : h('div.empty', null, can ? 'Nothing announced yet. Publish the first announcement to reach everyone with the right clearance.' : 'No announcements yet.'),
+  ];
+}
+
+/* ── people ── */
+function makeCode() {
+  const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s = '';
+  while (s.length < 8) { const n = crypto.getRandomValues(new Uint8Array(1))[0]; if (n < 248) s += abc[n % abc.length]; }
+  return s;
+}
+function accountForm(kind, u) {
+  const op = kind === 'operator', code = h('input', { name: 'code', maxlength: 64, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', required: !u, placeholder: u ? 'Leave empty to keep the current code' : '' });
+  openForm(u ? `Edit ${u.name}` : op ? 'Add operator' : 'Add personnel', [
+    field('Nickname', 'Shown in logs and messages instead of the code.', h('input', { name: 'name', maxlength: 60, required: true, value: u?.name || '' })),
+    data.me.powers.addCodes && h('div', null, field(u ? 'New access code' : 'Access code', null, code), h('div.row', { style: 'margin-top:9px;justify-content:space-between' }, h('span.hint.grow', null, 'Save it somewhere. It cannot be shown again, only replaced.'), h('button.btn.sm', { type: 'button', onclick() { code.value = makeCode(); } }, 'Make one'))),
+    data.me.powers.addCodes && h('div', null, field('Duress code', u?.hasDuress ? 'One is set. Type a new one to replace it.' : 'Optional. If someone forces them to sign in, they type this instead. It looks normal, but shows only level 1, locks their real code and alerts you.', h('input', { name: 'duress', maxlength: 64, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' })), u?.hasDuress && check('noDuress', 'Remove the duress code')),
+    op ? choose('Operator level', 'level', [1, 2, 3, 4, 5].map((n) => [n, String(n)]), u?.level || 1, 'What each level can do is set on the Permissions page.')
+      : levelPick(u?.clearance || 1, 'They see missions and announcements at this level and below.'),
+    op && h('details', { open: !!u?.extra?.length }, h('summary', null, 'Extra permissions for this operator'), h('p.hint', null, 'Switched on here, they can do it whatever their level is.'), Object.entries(POWERS).filter(([p]) => !['reach', 'missionMax', 'idle'].includes(p)).map(([p, [l, t]]) => check('extra', l, t, u?.extra?.includes(p), p))),
+    h('div', null, data.me.role === 'executive' && check('bind', 'Lock the code to one device', 'You approve the first device they use. Any other device locks the code until you unlock it.', u ? u.bind : true),
+      u && check('disabled', 'Disable access', 'Signs them out and blocks the code until this is turned off.', u.disabled)),
+  ], async (f) => {
+    await api(op ? 'saveOperator' : 'savePersonnel', { id: u?.id, name: f.get('name'), code: f.get('code') || '', duress: f.get('duress') || '', noDuress: f.has('noDuress'), bind: f.has('bind'), disabled: f.has('disabled'),
+      ...(op ? { level: Number(f.get('level')), extra: f.getAll('extra') } : { clearance: Number(f.get('clearance')) }) });
+    return u ? `${f.get('name')} saved` : `${f.get('name')} added`;
+  }, u ? 'Save changes' : op ? 'Add operator' : 'Add personnel');
+}
+function approveForm(kind, u, d) {
+  openForm('Approve device', [
+    h('p', null, `${d.name}, ${d.place || 'unknown location'}, IP address ${d.ip}. Waiting since ${when(d.at)}.`),
+    field('Nickname', null, h('input', { name: 'name', maxlength: 60, required: true, value: u.name })),
+    kind === 'personnel' && levelPick(u.clearance, 'The access this person gets.'),
+  ], async (f) => { await api('decideDevice', { role: kind, id: u.id, key: d.key, approve: true, name: f.get('name'), ...(kind === 'personnel' ? { clearance: Number(f.get('clearance')) } : {}) }); return 'Device approved'; }, 'Approve device');
+}
+function accounts(kind) {
+  const op = kind === 'operator', x = data.me.role === 'executive', list = op ? data.operators : data.personnel, top = data.me.powers.reach;
+  return [
+    head(op ? 'Operators' : 'Personnel', op ? 'Add the codes operators sign in with, and give each one a level.' : 'Everyone with an access code, and the clearance each one has.', data.me.powers.addCodes && h('button.btn.go', { type: 'button', onclick() { accountForm(kind); } }, op ? 'Add operator' : 'Add personnel')),
+    h('section', null, list.length ? h('div.list', null, list.map((u) => { const dev = u.devices.find((d) => d.ok); return h('div.item.row', null,
+      h('div.grow', { style: 'min-width:230px' }, h('div.row', null, h('span.title', null, u.name), lvl(op ? u.level : u.clearance), u.disabled && h('span.red.state', null, 'Disabled'), u.locked && h('span.red.state', null, 'Locked')),
+        h('div.facts', null, h('span', null, u.lastSeen ? `Last signed in ${when(u.lastSeen)}` : 'Never signed in'), h('span', null, !u.bind ? 'Any device allowed' : dev ? `Bound to ${dev.name}` : 'No device yet'), op && u.extra?.length ? h('span', null, `Also allowed: ${u.extra.map((p) => POWERS[p][0].toLowerCase()).join(', ')}`) : null)),
+      x && h('button.btn.sm.quiet', { type: 'button', onclick() { tab = 'bindings'; render(); scrollTo(0, 0); } }, 'Device'),
+      x && sure('Remove', 'Tap again to remove', (b) => run(b, op ? 'deleteOperator' : 'deletePersonnel', { id: u.id }, `${u.name} removed`)),
+      (x || u.clearance <= top) && h('button.btn.sm', { type: 'button', onclick() { accountForm(kind, u); } }, 'Edit')); }))
+      : h('div.empty', null, op ? 'No operators yet. Add one, then give them the code.' : 'No personnel yet. Add someone, set their clearance, then give them the code.')),
+  ];
+}
+
+/* ── device bindings ── */
+function bindings() {
+  const all = [...data.personnel.map((u) => ['personnel', u]), ...data.operators.map((u) => ['operator', u])], where = (d) => `${d.place || 'Unknown location'}, ${d.ip}`;
+  const locked = all.filter(([, u]) => u.locked), wait = all.filter(([, u]) => !u.devices.some((d) => d.ok)).flatMap(([k, u]) => u.devices.map((d) => [k, u, d]));
+  const unlock = (k, u, newDevice) => (b) => run(b, 'unlock', { role: k, id: u.id, newDevice }, `${u.name} unlocked`);
+  const who = (k, u) => h('div.row', { style: 'gap:2px 12px' }, h('b', null, u.name), h('span.small.dim', null, ROLE[k]), lvl(k === 'operator' ? u.level : u.clearance));
+  return [head('Device bindings', 'Each code works on one device only. You approve the first one; any other device locks the code until you unlock it.'),
+    locked.length ? h('section', null, h('h2', null, 'Locked'), h('div.stack', null, locked.map(([k, u]) => h('div.notice.hot.row', null,
+      h('div.grow', { style: 'min-width:230px' }, who(k, u), h('div', null, u.locked.duress ? 'Used their duress code and may be in trouble' : 'Code used on another device'), h('div.small', null, `${u.locked.device}, ${where(u.locked)}, ${when(u.locked.at)}`)),
+      sure('Unlock for a new device', 'Tap again: next device needs approval', unlock(k, u, true)), sure('Unlock', 'Tap again to unlock', unlock(k, u), '.go'))))) : null,
+    wait.length ? h('section', null, h('h2', null, 'Waiting for you'), h('div.stack', null, wait.map(([k, u, d]) => h('div.notice.row', null,
+      h('div.grow', { style: 'min-width:230px' }, who(k, u), h('div.small', null, `${d.name}, ${where(d)}, ${when(d.at)}`)),
+      sure('Refuse', 'Tap again to refuse', (b) => run(b, 'decideDevice', { role: k, id: u.id, key: d.key }, 'Device refused')), h('button.btn.go.sm', { type: 'button', onclick() { approveForm(k, u, d); } }, 'Approve'))))) : null,
+    ['personnel', 'operator'].map((kind) => { const list = all.filter(([k]) => k === kind); return h('section', null, h('h2', null, kind === 'operator' ? 'Operators' : 'Personnel'), list.length ? h('div.list', null, list.map(([k, u]) => { const d = u.devices.find((i) => i.ok); return h('div.item.row', null,
+      h('div.grow', { style: 'min-width:230px' }, who(k, u), h('div.facts', null, !u.bind ? h('span', null, 'Any device allowed') : d ? [h('span.green', null, `Bound to ${d.name}`), h('span', null, where(d)), h('span', null, `Since ${when(d.at)}`)] : h('span', null, u.devices.length ? 'Waiting for you' : 'Nobody has used this code yet'))),
+      d && sure('Unbind', 'Tap again: next device needs approval', (b) => run(b, 'resetDevices', { role: k, id: u.id }, `${u.name}'s device was unbound`)),
+      h('button.btn.sm', { type: 'button', onclick() { accountForm(k, u); } }, 'Nickname and code')); })) : h('p.dim', null, kind === 'operator' ? 'No operators yet.' : 'No personnel yet.')); })];
+}
+
+/* ── broadcasts ── */
+function popupForm(pre) {
+  const people = [...data.personnel.map((u) => ['personnel:' + u.id, u.name, `Personnel, level ${u.clearance}`]), ...data.operators.map((u) => ['operator:' + u.id, u.name, `Operator, level ${u.level}`])];
+  const list = h('div', { hidden: true, style: 'max-height:220px;overflow-y:auto' }, people.map(([id, n, r]) => check('person', n, r, false, id)), !people.length && h('p.hint', null, 'Add personnel or operators first.'));
+  const scope = choose('Who gets it', 'to', [['all', 'Everyone'], ['personnel', 'Personnel'], ['operator', 'Operators'], ['some', 'Choose people']], 'all', null, '.words');
+  scope.addEventListener('change', (e) => { list.hidden = e.target.value !== 'some'; });
+  openForm(pre ? 'Emergency broadcast' : 'New broadcast', [
+    h('p.dim', null, 'It fills their screen right away, or the moment they open their menu, until they acknowledge it.'),
+    field('Title', null, h('input', { name: 'title', maxlength: 120, required: true })), field('Message', null, h('textarea', { name: 'body', rows: 4, maxlength: 2000, required: true })),
+    scope, list, check('emergency', 'Emergency', 'Makes the whole screen red.', pre),
+  ], async (f) => { await api('sendPopup', { title: f.get('title'), body: f.get('body'), to: f.get('to'), people: f.getAll('person'), emergency: f.has('emergency') }); return 'Broadcast sent'; }, 'Send broadcast');
+}
+function popups() {
+  return [head('Broadcast', 'Put a message in front of everyone, or only the people you choose.', h('button.btn', { type: 'button', onclick() { popupForm(); } }, 'New broadcast'), h('button.btn.go', { type: 'button', onclick() { popupForm(true); } }, 'Emergency broadcast')),
+    data.popups.length ? h('div.list', null, data.popups.map((p) => h('div.item.row', { style: 'align-items:start' }, h('div.grow', { style: 'min-width:240px' },
+      h('div.row', null, h('span.title', null, p.title), p.emergency && h('span.red.state', null, 'Emergency')), h('p.pre', null, p.body),
+      h('div.facts', null, h('span', null, when(p.at)), h('span.green', null, `Seen: ${p.readBy.join(', ') || 'nobody yet'}`), p.notRead.length ? h('span.amber', null, `Not seen: ${p.notRead.join(', ')}`) : null)),
+      sure('Remove', 'Tap again to remove', (b) => run(b, 'deletePopup', { id: p.id }, 'Broadcast removed'))))) : h('div.empty', null, 'Nothing sent yet.')];
+}
+$('#pop').addEventListener('cancel', (e) => e.preventDefault());
+function showPopup() {
+  const d = $('#pop'), p = data?.me.role !== 'executive' && data?.popups?.[0];
+  if (!p) { if (d.open) d.close(); return; }
+  if (d.open && d.dataset.id === p.id) return;
+  d.dataset.id = p.id; d.className = p.emergency ? 'hot' : '';
+  d.replaceChildren(h('div', null, emblem(5), h('h2', { id: 'popT' }, p.title), h('p.pre', null, p.body), h('p.small', null, `From the executives, ${when(p.at)}`),
+    h('button.btn.go', { type: 'button', onclick(e) { run(e.currentTarget, 'ackPopup', { id: p.id }); } }, 'I have read this')));
+  if (!d.open) d.showModal();
+}
+
+/* ── permissions ── */
+const idleOptions = (cur) => [[0, 'Never'], [2, '2 min'], [5, '5 min'], [10, '10 min'], [15, '15 min'], [30, '30 min'], [60, '1 hour'], [120, '2 hours']].map(([v, l]) => h('option', { value: v, selected: v === cur }, l));
+function table(kind, title, text, rows, cur) {
+  const k = 'perm-' + kind, edit = drafts[k] || cur, dirty = JSON.stringify(edit) !== JSON.stringify(cur);
+  const set = (p, i, v) => { const next = structuredClone(edit); next[p][i] = v; drafts[k] = next; render(); };
+  return h('section', null, h('h2', { style: 'margin-bottom:5px' }, title), h('p.dim', { style: 'margin-bottom:14px;max-width:64ch' }, text),
+    h('div.grid', null, h('table', null, h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'What they can do'), [1, 2, 3, 4, 5].map((n) => h('th', { scope: 'col' }, `Level ${n}`)))),
+      h('tbody', null, Object.entries(rows).map(([p, [name, why]]) => h('tr', null, h('th', { scope: 'row' }, name, why && h('small', null, why)), edit[p].map((v, i) => h('td', null, p === 'idle' ? h('select', { 'data-k': `${k}-${p}-${i}`, 'aria-label': `${name}, level ${i + 1}`, style: 'width:84px', onchange(e) { set(p, i, Number(e.target.value)); } }, idleOptions(v))
+        : ['reach', 'missionMax'].includes(p)
+        ? h('select', { 'data-k': `${k}-${p}-${i}`, 'aria-label': `${name}, level ${i + 1}`, onchange(e) { set(p, i, Number(e.target.value)); } }, [1, 2, 3, 4, 5].map((n) => h('option', { value: n, selected: n === v }, String(n))))
+        : h('input', { type: 'checkbox', 'data-k': `${k}-${p}-${i}`, 'aria-label': `${name}, level ${i + 1}`, checked: !!v, onchange(e) { set(p, i, e.target.checked ? 1 : 0); } })))))))),
+    h('div.row', { style: 'margin-top:14px' }, h('button.btn.go', { type: 'button', disabled: !dirty, async onclick(e) { const sent = drafts[k]; if (await run(e.currentTarget, 'setPerms', { table: kind, rows: sent }, 'Permissions saved')) { if (drafts[k] === sent) delete drafts[k]; render(); } } }, 'Save permissions'),
+      dirty && h('button.btn.quiet', { type: 'button', onclick() { delete drafts[k]; render(); } }, 'Undo changes'), dirty && h('span.amber.state', null, 'Not saved yet')));
+}
+let permTab = 'perms';
+function permissions() {
+  const pick = h('div.seg', { style: 'max-width:380px;margin-bottom:20px' }, [['perms', 'Personnel'], ['powers', 'Operators']].map(([k, l]) => h('label', null, h('input', { type: 'radio', name: 'pt', checked: permTab === k, 'data-k': 'pt-' + k, onchange() { permTab = k; render(); } }), l)));
+  return [head('What each level can do', 'Tick what a level is allowed to do, then save. It applies straight away.'), pick,
+    permTab === 'perms' ? table('perms', 'Personnel', 'Levels 1 to 5 are the clearance you give personnel.', PERMS, data.perms)
+      : table('powers', 'Operators', 'All operators can message you, join missions and use the main chat. Approving devices, unlocking codes, demoting and lockdown always stay with you.', POWERS, data.powers)];
+}
+
+/* ── messages ── */
+function messages() {
+  const x = data.me.role === 'executive';
+  if (x && !data.threads.some((t) => t.id === thread)) thread = innerWidth > 860 || data.threads.length === 1 ? data.threads[0]?.id || null : null;
+  const t = x ? data.threads.find((i) => i.id === thread) : { messages: data.messages }, k = 'msg-' + (x ? thread : 'me');
+  const fresh = t && t.messages.some((m) => m.mine === x && !m.seen);
+  if (fresh && !document.hidden) api('seenMessages', x ? { thread } : {}).catch(() => {});
+  const send = async (ev) => {
+    ev.preventDefault(); const body = (drafts[k] || '').trim(); if (!body) return;
+    const b = ev.target.querySelector('button'); b.disabled = true;
+    try { await api(x ? 'replyMessage' : 'sendMessage', { thread, body }); delete drafts[k]; const box = $(`[data-k="${k}"]`); if (box) box.value = ''; $('.flow').scrollTop = 1e6; await refresh(); } catch (e) { toast(e.message); }
+    b.disabled = false;
+  };
+  const talk = t && h('div.talk', null,
+    x && h('div.row', { style: 'padding:13px 20px;border-bottom:1px solid var(--line)' }, h('b.wide', null, t.name), h('span.dim.small', null, ROLE[t.role]), t.clearance && lvl(t.clearance)),
+    h('div.flow', null, t.messages.length ? t.messages.map((m) => { const own = m.mine !== x; return h('div.msg' + (own ? '.mine' : ''), null, h('div.pre', null, m.body), h('small', null, when(m.at) + (own && m.seen ? ', seen' : ''))); }) : h('p.dim', null, 'Write to the executives here. They can reply, and their answer appears on this page.')),
+    t.gone ? h('p.dim', { style: 'padding:14px 20px' }, 'This account was removed, so you cannot reply.') : h('form', { onsubmit: send }, keep('textarea.grow', k, { rows: 1, maxlength: 2000, placeholder: x ? `Reply to ${t.name}` : 'Your message', 'aria-label': 'Message', onkeydown: enterSends }), h('button.btn.go', { type: 'submit' }, 'Send')));
+  return [head(x ? 'Messages' : 'Message executive admin', x ? 'Personnel and operators can write to you from their menu.' : 'Only executives can read this conversation.'),
+    x && !data.threads.length ? h('div.empty', null, 'No messages yet. When someone writes to the executives, the conversation opens here.')
+      : h('div.chat' + (x ? '' : '.solo'), null, x && h('div.threads', null, data.threads.map((i) => h('button', { type: 'button', 'data-k': 't-' + i.id, 'aria-current': i.id === thread ? 'true' : null, onclick() { thread = i.id; render(); } }, h('span', null, h('b', null, i.name), h('span.small.dim', { style: 'display:block' }, ROLE[i.role])), i.unread ? h('span.count', null, String(i.unread)) : null))),
+        talk || h('p.dim', { style: 'padding:20px' }, 'Choose a conversation.'))];
+}
+
+/* ── logs ── */
+let logRole = '';
+async function loadLog(kind, more) {
+  const key = logs.key, role = tab === 'signins' ? logRole : '';
+  try {
+    const r = await api('events', { kind, role, before: more ? logs.rows.at(-1)?.id : undefined });
+    if (logs.key !== key) return;
+    Object.assign(logs, { rows: more ? [...logs.rows, ...r.events] : r.events, more: r.more, stamp: data, wait: false });
+    render();
+  } catch (e) { toast(e.message); }
+}
+const KINDS = { all: 'Everything', signin: 'Sign-ins', crew: 'Personnel', ops: 'Operators', exec: 'Executive' };
+function result(e) {
+  if (e.kind !== 'signin') return [e.action, e.detail && h('small.pre', null, e.detail)];
+  if (e.result === 'duress code') return h('b.red', null, 'Signed in with a duress code');
+  const tone = e.result === 'granted' ? '.green' : e.result === 'waiting for approval' ? '.amber' : '.red';
+  return [h('span.state' + tone, null, e.result === 'granted' ? 'Signed in' : `Sign-in refused: ${e.result}`), e.newDevice && e.result === 'granted' && h('small', null, 'First time on this device')];
+}
+function logView(kind) {
+  const x = data.me.role === 'executive', signin = tab === 'signins', key = kind + (signin ? logRole : ''), ready = logs.key === key;
+  // Reload when fresh data arrived, unless older pages are open.
+  if (!ready || (logs.stamp !== data && logs.rows.length <= 100)) { logs.stamp = data; if (!ready) { logs.key = key; logs.rows = []; logs.more = false; logs.wait = true; } loadLog(kind); }
+  const pick = (name, opts, cur, set) => h('div.seg.words', { style: 'max-width:620px;margin-bottom:22px' }, opts.map(([k, l]) => h('label', null, h('input', { type: 'radio', name, checked: cur === k, 'data-k': name + '-' + k, onchange() { set(k); render(); } }), l)));
+  return [signin ? head(x ? 'Sign-ins' : 'Personnel sign-ins', 'Every attempt to enter. Location is estimated from the IP address.') : head('Executive log', 'Everything that happens: sign-ins, posts, missions, messages, devices and changes. Nobody can edit or clear it.'),
+    signin ? x && pick('lr', [['', 'Everyone'], ...Object.entries(ROLE)], logRole, (k) => { logRole = k; }) : pick('lk', Object.entries(KINDS), logKind, (k) => { logKind = k; }),
+    logs.rows.length ? h('table.log', null,
+      h('thead', null, h('tr', null, ['Time', 'Who', 'What happened', 'Location', 'Network and device'].map((t) => h('th', { scope: 'col' }, t)))),
+      h('tbody', null, logs.rows.map((e) => h('tr', null,
+        h('td', null, h('time', null, when(e.at))), h('td', null, h('b', null, e.who || 'Unknown'), h('small', null, ROLE[e.role])), h('td', null, result(e)),
+        h('td', null, place(e), e.lat && e.lon && h('small', null, h('a', { href: `https://www.openstreetmap.org/?mlat=${encodeURIComponent(e.lat)}&mlon=${encodeURIComponent(e.lon)}#map=10/${encodeURIComponent(e.lat)}/${encodeURIComponent(e.lon)}`, target: '_blank', rel: 'noopener' }, 'Show on map'))),
+        h('td', null, e.ip, h('small', null, [e.isp, e.device].filter(Boolean).join(', ')), e.hosting && h('small.amber', null, 'Possible VPN or proxy')))))
+    ) : h('div.empty', null, logs.wait ? 'Loading the log' : 'Nothing recorded yet.'),
+    logs.more && ready ? h('button.btn', { type: 'button', style: 'margin-top:18px', onclick(e) { e.currentTarget.disabled = true; loadLog(kind, true); } }, 'Show older entries') : null];
+}
+
+/* ── executive ── */
+function overview() {
+  const go = (t) => () => { tab = t; render(); scrollTo(0, 0); }, online = data.sessions.filter((s) => s.online), todo = [];
+  if (data.unread) todo.push([plural(data.unread, 'unread message'), 'messages']);
+  for (const [t, l] of [['operators', data.operators], ['personnel', data.personnel]]) {
+    const locked = l.filter((u) => u.locked).length, wait = l.reduce((n, u) => n + u.devices.filter((d) => !d.ok).length, 0);
+    for (const u of l) if (u.locked?.duress) todo.unshift([`${u.name} used their duress code and may be in trouble`, 'bindings', true]);
+    if (locked) todo.push([`${plural(locked, 'locked code')} in ${ROLE[t] || 'Operators'}`, 'bindings', true]);
+    if (wait) todo.push([`${plural(wait, 'device')} waiting for approval in ${ROLE[t] || 'Operators'}`, 'bindings']);
+  }
+  const asks = data.missions.filter(live).reduce((n, m) => n + m.roster.filter((r) => r.state === 'requested').length, 0);
+  if (asks) todo.push([`${plural(asks, 'request')} to join a mission`, 'missions']);
+  const open = data.missions.filter(live).length, tile = (n, label, to) => h('button.tile', { type: 'button', onclick: go(to) }, h('b.wide', null, String(n)), h('span', null, label));
+  const act = (label, to, fn) => h('button.btn', { type: 'button', onclick() { go(to)(); fn(); } }, label);
+  return [head('Home', data.lockdown ? 'Locked down. Only you can get in.' : data.maintenance ? 'Under maintenance. Personnel cannot get in.' : 'The system is open.',
+    h('button.btn', { type: 'button', onclick() { popupForm(true); } }, 'Emergency broadcast'), h('button.btn.go', { type: 'button', onclick: go('system') }, data.lockdown ? 'End lockdown' : 'Lock down')),
+  h('div.tiles', null, tile(online.length, 'online now', 'overview'), tile(open, open === 1 ? 'current mission' : 'current missions', 'missions'), tile(data.personnel.length, 'personnel', 'personnel'), tile(data.operators.length, data.operators.length === 1 ? 'operator' : 'operators', 'operators')),
+  h('div.row', { style: 'margin:16px 0 30px' }, act('New mission', 'missions', () => missionForm()), act('New announcement', 'announcements', () => announcementForm()), act('Add personnel', 'personnel', () => accountForm('personnel')), act('Add operator', 'operators', () => accountForm('operator'))),
+  todo.length ? h('section', { style: 'margin-bottom:30px' }, h('h2', null, 'Needs you'), h('div.stack', { style: 'gap:8px' }, todo.map(([t, to, hot]) => h('div.notice.row' + (hot ? '.hot' : ''), { style: 'padding-block:8px' }, h('b.grow', null, t), h('button.btn.sm', { type: 'button', onclick: go(to) }, 'Open'))))) : null,
+  h('div.cols.home', null,
+    h('section', null, h('h2', null, 'Who is signed in'), h('div.list', null, data.sessions.map((s) => h('div.item.row', null,
+      h('div.grow', null, h('div.row', { style: 'gap:2px 10px' }, h('b', null, s.name), h('span.small.dim', null, ROLE[s.role]), s.duress && h('span.red.state', null, 'Duress'), s.online && h('span.green.state', null, 'Online')),
+        h('div.facts', null, h('span', null, place(s)), h('span', null, s.ip), h('span', null, s.device))),
+      s.mine ? h('span.dim.small', null, 'You') : sure('Sign out', 'Tap again', (b) => run(b, 'endSession', { sid: s.sid }, `${s.name} signed out`)))))),
+    h('section', null, h('div.row', { style: 'justify-content:space-between;flex-wrap:nowrap' }, h('h2', null, 'What just happened'), h('button.small.dim', { style: 'margin-bottom:13px', type: 'button', onclick: go('execlog') }, 'See all')),
+      h('div.list', null, data.recent.slice(0, 8).map((e) => h('div.item', null, h('div.row', { style: 'justify-content:space-between;gap:2px 10px' }, h('b', null, e.who || 'Unknown'), h('time.small.dim', null, when(e.at))), h('div.small.clip', null, result(e)))))))];
+}
+function alertForm(a) {
+  const people = [...data.operators.map((u) => ['operator:' + u.id, u.name, 'Operator']), ...data.personnel.map((u) => ['personnel:' + u.id, u.name, 'Personnel'])];
+  const list = h('div', { hidden: !a?.people.length, style: 'max-height:230px;overflow-y:auto;margin-top:8px' }, people.map(([id, n, r]) => check('person', n, r, a?.people.includes(id), id)), !people.length && h('p.hint', null, 'Add operators or personnel first.'));
+  const scope = choose('Who to watch', 'scope', [['all', 'Everyone'], ['some', 'Chosen people']], a?.people.length ? 'some' : 'all');
+  scope.addEventListener('change', (e) => { list.hidden = e.target.value !== 'some'; });
+  openForm(a ? 'Edit email alert' : 'New email alert', [
+    field('Send to', null, h('input', { name: 'email', type: 'email', maxlength: 200, required: true, placeholder: 'you@example.com', value: a?.email || '' })),
+    h('fieldset', null, h('div.row', { style: 'justify-content:space-between' }, h('legend', null, 'Email me when'), h('button.btn.sm', { type: 'button', onclick(e) { const all = [...e.currentTarget.closest('fieldset').querySelectorAll('input')], on = all.some((i) => !i.checked); all.forEach((i) => { i.checked = on; }); } }, 'Select all or none')), Object.entries(data.alertTypes).map(([k, l]) => check('action', l, k === 'refused' ? 'Wrong codes, disabled codes and blocked networks. One email per network every 15 minutes.' : null, a?.actions.includes(k), k))),
+    h('div', null, scope, list, h('p.hint', { style: 'margin-top:6px' }, 'With chosen people, you only get emails about what those people do. Every email includes who, when, IP address, location and device.')),
+    a && check('paused', 'Pause this alert', null, a.paused),
+  ], async (f) => { const some = f.get('scope') === 'some'; await api('saveAlert', { id: a?.id, email: f.get('email'), actions: f.getAll('action'), only: some, people: some ? f.getAll('person') : [], paused: f.has('paused') }); return 'Email alert saved'; }, 'Save alert');
+}
+function alerts() {
+  const names = Object.fromEntries([...data.operators.map((u) => ['operator:' + u.id, u.name]), ...data.personnel.map((u) => ['personnel:' + u.id, u.name])]);
+  return [head('Email alerts', 'Choose which actions get emailed to you, and whose.', h('button.btn.go', { type: 'button', onclick() { alertForm(); } }, 'New email alert')),
+    data.alerts.length ? h('div.list', null, data.alerts.map((a) => h('div.item.row', null,
+      h('div.grow', { style: 'min-width:240px' }, h('div.row', null, h('span.title', null, a.email), a.paused && h('span.amber.state', null, 'Paused')),
+        h('p.small', { style: 'margin-top:4px' }, a.actions.map((k) => data.alertTypes[k]).join(', ')),
+        h('div.facts', null, h('span', null, a.people.length ? `Only ${a.people.map((p) => names[p] || 'a removed account').join(', ')}` : 'Everyone'), a.last && h('span' + (a.last.result === 'Sent' ? '' : '.red'), null, `${a.last.result}, ${when(a.last.at)}`))),
+      sure('Delete', 'Tap again to delete', (b) => run(b, 'deleteAlert', { id: a.id }, 'Email alert deleted')),
+      h('button.btn.sm', { type: 'button', async onclick(e) { const r = await run(e.currentTarget, 'testAlert', { id: a.id }); if (r) toast(r.result === 'Sent' ? 'Test email sent' : r.result); } }, 'Send test'),
+      h('button.btn.sm', { type: 'button', onclick() { alertForm(a); } }, 'Edit'))))
+      : h('div.empty', null, 'No email alerts yet. Create one to hear about sign-ins, messages, new devices and more.')];
+}
+function closer(key, title, text, startLabel, endLabel, action) {
+  const cur = data[key], kr = key + '-reason', km = key + '-min';
+  const dur = h('select', { 'data-k': km, onchange(e) { drafts[km] = e.target.value; } }, [[0, 'Until I end it'], [15, '15 minutes'], [60, '1 hour'], [360, '6 hours'], [1440, '1 day'], [10080, '1 week']].map(([v, l]) => h('option', { value: v, selected: String(v) === String(drafts[km] || 0) }, l)));
+  return h('div.panel.stack', null, h('h2', { style: 'margin:0' }, title), h('p.dim', null, text),
+    cur ? [h('p', null, h('b.amber', null, 'On now. '), (cur.reason || 'No reason given.') + untilText(cur)), h('div', null, h('button.btn.go', { type: 'button', onclick(e) { run(e.currentTarget, action, { on: false }, `${title} ended`); } }, endLabel))]
+      : [field('Reason', 'Shown on the entrance page.', keep('input', kr, { maxlength: 300 })), field('How long', null, dur),
+        h('div', null, sure(startLabel, `Tap again to ${startLabel.toLowerCase()}`, async (b) => { if (await run(b, action, { on: true, reason: drafts[kr] || '', minutes: Number(drafts[km] || 0) }, `${title} started`)) { delete drafts[kr]; delete drafts[km]; render(); } }, '.go'))]);
+}
+function system() {
+  const x = data.me.role === 'executive';
+  const maint = closer('maintenance', 'Maintenance', 'Closes the site to personnel. Operators and executives can keep working.', 'Start maintenance', 'End maintenance', 'setMaintenance');
+  if (!x) return [head('Maintenance'), h('div', { style: 'max-width:520px' }, maint)];
+  return [head('Lockdown and security'),
+    h('div.cols', null, closer('lockdown', 'Lockdown', 'Shuts out every operator and everyone in personnel at once. Only executives stay in.', 'Lock everything down', 'End lockdown', 'setLockdown'), maint),
+    h('section', null, h('h2', null, 'Executive code'), h('div.panel.stack', { style: 'max-width:540px' },
+      h('p.dim', null, data.customCode ? 'You have replaced the code the site was set up with.' : 'You are using the code the site was set up with.'),
+      h('form.row', { async onsubmit(ev) { ev.preventDefault(); const i = ev.target.code; if (await run(ev.target.querySelector('button'), 'setExecCode', { code: i.value }, 'Executive code changed')) { delete drafts.exec; render(); } } },
+        h('div.grow', { style: 'min-width:200px' }, keep('input', 'exec', { name: 'code', type: 'password', autocomplete: 'new-password', maxlength: 64, required: true, placeholder: 'New executive code', 'aria-label': 'New executive code' })), h('button.btn', { type: 'submit' }, 'Change code')),
+      h('p.hint', null, 'Changing it signs out every other executive session.'),
+      field('Sign me out when idle', 'Times for personnel and operators are on the What each level can do page.', h('select', { 'data-k': 'xidle', onchange(e) { run(e.target, 'setExecIdle', { minutes: Number(e.target.value) }, 'Saved'); } }, idleOptions(data.me.idle))))),
+    h('section', null, h('h2', null, 'Blocked networks'), h('div.panel.stack', { style: 'max-width:540px' },
+      h('form.row', { async onsubmit(ev) { ev.preventDefault(); if (await run(ev.target.querySelector('button'), 'banIp', { ip: ev.target.ip.value }, 'Network blocked')) { delete drafts.ban; render(); } } },
+        h('div.grow', { style: 'min-width:200px' }, keep('input', 'ban', { name: 'ip', maxlength: 60, required: true, placeholder: 'IP address', 'aria-label': 'IP address to block' })), h('button.btn', { type: 'submit' }, 'Block')),
+      data.bans.length ? h('div.list', null, data.bans.map((b) => h('div.item.row', null, h('div.grow', null, h('b', null, b.ip), h('div.small.dim', null, `Blocked ${when(b.at)}`)), h('button.btn.sm', { type: 'button', onclick(e) { run(e.currentTarget, 'unbanIp', { id: b.id }, 'Network unblocked'); } }, 'Unblock')))) : h('p.dim', null, 'No networks are blocked.')))];
+}
+
+if (session?.token) enter(); else gate();
+</script>
+</body>
+</html>
