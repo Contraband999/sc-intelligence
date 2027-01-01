@@ -2,7 +2,7 @@
 // the browser only ever receives what the signed-in person is cleared to see.
 import { DurableObject } from 'cloudflare:workers';
 
-const VERSION = '1.0.0';
+const VERSION = '1.2.0';
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SESSION_MS = { personnel: 24 * HOUR, operator: 12 * HOUR, executive: 4 * HOUR };
 const FAIL_WINDOW = 15 * MIN, FAILS_PER_IP = 6, FAILS_GLOBAL = 60;
@@ -15,6 +15,9 @@ const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
 const POWERS = {
   reach: [2, 3, 4, 5, 5], missionMax: [2, 3, 4, 5, 5], announcements: [1, 1, 1, 1, 1], missions: [1, 1, 1, 1, 1], editOthers: [0, 0, 0, 1, 1],
   signins: [0, 0, 1, 1, 1], chatNames: [0, 0, 1, 1, 1], chatDelete: [0, 0, 1, 1, 1], maintenance: [0, 0, 0, 1, 1], personnel: [0, 0, 0, 1, 1], addCodes: [0, 0, 0, 0, 1], idle: [15, 15, 15, 15, 15],
+  chatHide: [1, 1, 1, 1, 1], chatLevels: [0, 0, 1, 1, 1], chatHistory: [1, 1, 1, 1, 1],
+  undisclosed: [1, 1, 1, 1, 1], pin: [0, 1, 1, 1, 1], receipts: [1, 1, 1, 1, 1], answer: [1, 1, 1, 1, 1], decide: [1, 1, 1, 1, 1], debrief: [1, 1, 1, 1, 1], join: [1, 1, 1, 1, 1], participants: [0, 1, 1, 1, 1],
+  chatRead: [1, 1, 1, 1, 1], chatWrite: [1, 1, 1, 1, 1], message: [1, 1, 1, 1, 1], setClearance: [0, 0, 0, 1, 1], disable: [0, 0, 0, 1, 1],
 };
 const NUMERIC = ['reach', 'missionMax', 'idle'];
 const IDLE = [0, 2, 5, 10, 15, 30, 60, 120]; // minutes without activity before signing out; 0 is never
@@ -23,18 +26,61 @@ const idleOf = (v) => { if (!IDLE.includes(Number(v))) throw new Refused(400, 'C
 const PERMS = {
   missions: [1, 1, 1, 1, 1], join: [1, 1, 1, 1, 1], participants: [0, 0, 1, 1, 1], announcements: [1, 1, 1, 1, 1],
   chatRead: [1, 1, 1, 1, 1], chatWrite: [1, 1, 1, 1, 1], chatNames: [0, 0, 0, 1, 1], chatDelete: [0, 0, 0, 0, 0], ask: [1, 1, 1, 1, 1], message: [1, 1, 1, 1, 1], idle: [15, 15, 15, 15, 15],
+  chatLevels: [0, 0, 0, 1, 1], chatHistory: [1, 1, 1, 1, 1],
+  pastMissions: [1, 1, 1, 1, 1], notes: [1, 1, 1, 1, 1], contact: [1, 1, 1, 1, 1], debriefs: [1, 1, 1, 1, 1], poster: [1, 1, 1, 1, 1], leave: [1, 1, 1, 1, 1],
 };
 const REQUIRED_FROM = 3; // missions at this level and above are compulsory for the people chosen
-const ALERTS = {
-  personnel_signin: 'Personnel sign in', op_signin: 'Operator signs in', exec_signin: 'Executive signs in', refused: 'Sign-in refused',
-  duress: 'Duress code used', device: 'First device needs approval', violation: 'Code used on another device and locked', unlocked: 'Code unlocked or device changed',
-  mission: 'Mission published, edited or deleted', join: 'Someone joins, asks to join or leaves a mission', debrief: 'Mission completed or debrief filed', demotion: 'Someone is demoted',
-  announcement: 'Announcement published, edited or deleted', ask: 'Private question or reply on an announcement', read: 'Announcement acknowledged', popup: 'Broadcast sent or acknowledged', message: 'Message to executives', chat: 'Main chat message sent or deleted',
-  personnel: 'Personnel added, changed or removed', operator: 'Operator added, changed or removed',
-  maintenance: 'Maintenance started or ended', lockdown: 'Lockdown started or ended', network: 'Network blocked or unblocked',
-  security: 'Permissions, executive code, sessions or email alerts changed',
+// Everything that can be emailed, grouped the way the Email alerts page shows it.
+const ALERT_GROUPS = {
+  'Emergencies': {
+    duress: 'Someone uses a duress code', violation: 'A code is used on another device and gets locked', brute: 'Too many wrong codes from one network',
+    lockdown_start: 'Lockdown starts', lockdown_end: 'Lockdown ends',
+  },
+  'Signing in': {
+    personnel_signin: 'Personnel sign in', op_signin: 'An operator signs in', exec_signin: 'An executive signs in', new_network: 'Someone signs in from a network they have not used before',
+    vpn: 'Someone signs in through a possible VPN or proxy', vpn_blocked: 'Someone is stopped for using a VPN', signout: 'Someone signs out',
+  },
+  'Refused sign-ins': {
+    wrong_code: 'Wrong code', disabled_code: 'Disabled code', locked_code: 'Locked code is tried again', blocked_network: 'Blocked network', closed: 'Tried during lockdown or maintenance',
+  },
+  'Devices': {
+    device: 'A new device needs your approval', device_approved: 'Device approved', device_refused: 'Device refused', device_removed: 'Device unbound', code_unlocked: 'Code unlocked',
+  },
+  'Missions': {
+    mission_new: 'Mission published', mission_edit: 'Mission edited', mission_delete: 'Mission deleted', join_request: 'Someone asks to join', join_required: 'Someone joins a required mission', join_leave: 'Someone leaves or withdraws',
+    join_accept: 'Request accepted', join_decline: 'Request declined', debrief_new: 'Mission completed and debrief filed', debrief_edit: 'Debrief edited', demotion: 'Someone is demoted',
+  },
+  'Announcements': {
+    announcement_new: 'Announcement published', announcement_edit: 'Announcement edited', announcement_delete: 'Announcement deleted', undisclosed: 'An operator posts undisclosed', read: 'Someone acknowledges an announcement',
+    ask_question: 'Private question asked', ask_answer: 'Private question answered',
+  },
+  'Chat and messages': {
+    message: 'Someone messages the executives', chat_personnel: 'Personnel write in main chat', chat_operator: 'An operator writes in main chat', chat_hidden: 'An operator writes with their name hidden', chat_delete: 'A chat message is deleted',
+    popup_sent: 'Broadcast sent', popup_read: 'Someone acknowledges a broadcast',
+  },
+  'People': {
+    personnel_add: 'Personnel added', personnel_edit: 'Personnel edited', personnel_remove: 'Personnel removed', operator_add: 'Operator added', operator_edit: 'Operator edited', operator_remove: 'Operator removed',
+    level_change: 'Anyone\'s level changes', code_change: 'Anyone\'s code changes', access_off: 'Someone\'s access is disabled', access_on: 'Someone\'s access is restored',
+  },
+  'System': {
+    maintenance_start: 'Maintenance starts', maintenance_end: 'Maintenance ends', network_block: 'Network blocked', network_unblock: 'Network unblocked', perms: 'What a level can do is changed, or a custom level is added or removed',
+    exec_code: 'Executive code or settings changed', backup: 'Backup downloaded or restored', session_end: 'You sign someone out', alerts_changed: 'Email alerts changed',
+  },
 };
-const HOSTING = /vpn|proxy|hosting|datacenter|data center|cloudflare|digitalocean|ovh|hetzner|linode|akamai|vultr|amazon|google cloud|microsoft|m247|datacamp|mullvad|nord|leaseweb|contabo|oracle|tor\b/i;
+const ALERTS = Object.assign({}, ...Object.values(ALERT_GROUPS));
+// Providers that carry VPN, proxy and server traffic rather than homes and phones, by name and by network number.
+const HOSTING = /vpn|proxy|hosting|data ?cent(er|re)|dedicated server|\bvps\b|\btor\b|cloudflare|fastly|akamai|digitalocean|\bovh\b|hetzner|linode|vultr|choopa|constant company|amazon|\baws\b|google cloud|microsoft|azure|oracle (cloud|corp)|alibaba|tencent cloud|m247|datacamp|cdn77|mullvad|31173 services|\bnord(vpn|sec|layer)|tefincom|packethub|surfshark|cyberzone|proton ?(ag|vpn)|expressvpn|windscribe|private internet access|cyberghost|leaseweb|contabo|scaleway|ionos|quadranet|psychz|tzulo|clouvider|performive|gsl networks|hostroyale|hostinger|namecheap|aeza|stark industries|\bxtom\b|\bblix\b|zscaler|relay/i;
+const HOSTING_ASN = new Set([9009, 60068, 212238, 39351, 136787, 207137, 13335, 209242, 36183, 20940, 54113, 16276, 24940, 14061, 20473, 63949, 16509, 14618, 396982, 8075, 31898, 45102, 62371, 199218, 209103, 51167, 12876, 8100, 40676, 62240, 46562, 203020, 47583, 22612, 210644, 44477, 3214, 50304, 60781, 28753, 30633, 53667, 200651, 62904, 29802, 36352, 55286, 11878, 42831, 35913]);
+// Which countries each device time zone belongs to, from the public tz database.
+const ZONES = new Map('AD Europe/Andorra|AE,OM,RE,SC,TF Asia/Dubai|AF Asia/Kabul|AG America/Antigua|AG,AI,AW,BL,BQ,CA,CW,DM,GD,GP,KN,LC,MF,MS,PR,SX,TT,VC,VG,VI America/Puerto_Rico|AI America/Anguilla|AL Europe/Tirane|AM Asia/Yerevan|AO Africa/Luanda|AO,BJ,CD,CF,CG,CM,GA,GQ,NE,NG Africa/Lagos|AQ Antarctica/Casey Antarctica/Davis Antarctica/DumontDUrville Antarctica/Mawson Antarctica/McMurdo Antarctica/Palmer Antarctica/Rothera Antarctica/South_Pole Antarctica/Syowa Antarctica/Troll Antarctica/Vostok|AQ,FM,PG Pacific/Port_Moresby|AQ,KW,SA,YE Asia/Riyadh|AQ,MY,SG Asia/Singapore Singapore|AQ,NZ NZ Pacific/Auckland|AR America/Argentina/Buenos_Aires America/Argentina/Catamarca America/Argentina/ComodRivadavia America/Argentina/Cordoba America/Argentina/Jujuy America/Argentina/La_Rioja America/Argentina/Mendoza America/Argentina/Rio_Gallegos America/Argentina/Salta America/Argentina/San_Juan America/Argentina/San_Luis America/Argentina/Tucuman America/Argentina/Ushuaia America/Buenos_Aires America/Catamarca America/Cordoba America/Jujuy America/Mendoza America/Rosario|AS,UM Pacific/Pago_Pago Pacific/Samoa US/Samoa|AT Europe/Vienna|AU Antarctica/Macquarie Australia/ACT Australia/Adelaide Australia/Brisbane Australia/Broken_Hill Australia/Canberra Australia/Currie Australia/Darwin Australia/Eucla Australia/Hobart Australia/LHI Australia/Lindeman Australia/Lord_Howe Australia/Melbourne Australia/NSW Australia/North Australia/Perth Australia/Queensland Australia/South Australia/Sydney Australia/Tasmania Australia/Victoria Australia/West Australia/Yancowinna|AU,JP Asia/Tokyo Japan|AW America/Aruba|AX Europe/Mariehamn|AX,FI Europe/Helsinki|AZ Asia/Baku|BA Europe/Sarajevo|BA,HR,ME,MK,RS,SI Europe/Belgrade|BB America/Barbados|BD Asia/Dacca Asia/Dhaka|BE,LU,NL Europe/Brussels|BF Africa/Ouagadougou|BF,CI,GH,GM,GN,IS,ML,MR,SH,SL,SN,TG Africa/Abidjan|BG Europe/Sofia|BH Asia/Bahrain|BH,QA Asia/Qatar|BI Africa/Bujumbura|BI,BW,CD,MW,MZ,RW,ZM,ZW Africa/Maputo|BJ Africa/Porto-Novo|BL America/St_Barthelemy|BM Atlantic/Bermuda|BN Asia/Brunei|BN,MY Asia/Kuching|BO America/La_Paz|BQ America/Kralendijk|BR America/Araguaina America/Bahia America/Belem America/Boa_Vista America/Campo_Grande America/Cuiaba America/Eirunepe America/Fortaleza America/Maceio America/Manaus America/Noronha America/Porto_Acre America/Porto_Velho America/Recife America/Rio_Branco America/Santarem America/Sao_Paulo Brazil/Acre Brazil/DeNoronha Brazil/East Brazil/West|BS America/Nassau|BS,CA America/Montreal America/Nipigon America/Thunder_Bay America/Toronto Canada/Eastern|BT Asia/Thimbu Asia/Thimphu|BW Africa/Gaborone|BY Europe/Minsk|BZ America/Belize|CA America/Atikokan America/Blanc-Sablon America/Cambridge_Bay America/Coral_Harbour America/Creston America/Dawson America/Dawson_Creek America/Edmonton America/Fort_Nelson America/Glace_Bay America/Goose_Bay America/Halifax America/Inuvik America/Iqaluit America/Moncton America/Pangnirtung America/Rainy_River America/Rankin_Inlet America/Regina America/Resolute America/St_Johns America/Swift_Current America/Vancouver America/Whitehorse America/Winnipeg America/Yellowknife Canada/Atlantic Canada/Central Canada/Mountain Canada/Newfoundland Canada/Pacific Canada/Saskatchewan Canada/Yukon|CA,KY,PA America/Panama|CA,US America/Phoenix US/Arizona|CC Indian/Cocos|CC,MM Asia/Rangoon Asia/Yangon|CD Africa/Kinshasa Africa/Lubumbashi|CF Africa/Bangui|CG Africa/Brazzaville|CH,DE,LI Europe/Zurich|CK Pacific/Rarotonga|CL America/Coyhaique America/Punta_Arenas America/Santiago Chile/Continental Chile/EasterIsland Pacific/Easter|CM Africa/Douala|CN Asia/Chongqing Asia/Chungking Asia/Harbin Asia/Kashgar Asia/Shanghai Asia/Urumqi PRC|CO America/Bogota|CR America/Costa_Rica|CU America/Havana Cuba|CV Atlantic/Cape_Verde|CW America/Curacao|CX Indian/Christmas|CX,KH,LA,TH,VN Asia/Bangkok|CY Asia/Famagusta Asia/Nicosia Europe/Nicosia|CZ,SK Europe/Prague|DE Europe/Busingen|DE,DK,NO,SE,SJ Europe/Berlin|DJ Africa/Djibouti|DJ,ER,ET,KE,KM,MG,SO,TZ,UG,YT Africa/Nairobi|DK Europe/Copenhagen|DM America/Dominica|DO America/Santo_Domingo|DZ Africa/Algiers|EC America/Guayaquil Pacific/Galapagos|EE Europe/Tallinn|EG Africa/Cairo Egypt|EH Africa/El_Aaiun|ER Africa/Asmara Africa/Asmera|ES Africa/Ceuta Atlantic/Canary Europe/Madrid|ET Africa/Addis_Ababa|FJ Pacific/Fiji|FK Atlantic/Stanley|FM Pacific/Chuuk Pacific/Kosrae Pacific/Pohnpei Pacific/Ponape Pacific/Truk Pacific/Yap|FM,SB Pacific/Guadalcanal|FO Atlantic/Faeroe Atlantic/Faroe|FR,MC Europe/Paris|GA Africa/Libreville|GB,GG,IM,JE Europe/Belfast Europe/London GB GB-Eire|GD America/Grenada|GE Asia/Tbilisi|GF America/Cayenne|GG Europe/Guernsey|GH Africa/Accra|GI Europe/Gibraltar|GL America/Danmarkshavn America/Godthab America/Nuuk America/Scoresbysund America/Thule|GM Africa/Banjul|GN Africa/Conakry|GP America/Guadeloupe|GQ Africa/Malabo|GR Europe/Athens|GS Atlantic/South_Georgia|GT America/Guatemala|GU,MP Pacific/Guam|GW Africa/Bissau|GY America/Guyana|HK Asia/Hong_Kong Hongkong|HN America/Tegucigalpa|HR Europe/Zagreb|HT America/Port-au-Prince|HU Europe/Budapest|ID Asia/Jakarta Asia/Jayapura Asia/Makassar Asia/Pontianak Asia/Ujung_Pandang|IE Eire Europe/Dublin|IL Asia/Jerusalem Asia/Tel_Aviv Israel|IM Europe/Isle_of_Man|IN Asia/Calcutta Asia/Kolkata|IO Indian/Chagos|IQ Asia/Baghdad|IR Asia/Tehran Iran|IS Atlantic/Reykjavik Iceland|IT,SM,VA Europe/Rome|JE Europe/Jersey|JM America/Jamaica Jamaica|JO Asia/Amman|KG Asia/Bishkek|KH Asia/Phnom_Penh|KI Pacific/Enderbury Pacific/Kanton Pacific/Kiritimati|KI,MH,TV,UM,WF Pacific/Tarawa|KM Indian/Comoro|KN America/St_Kitts|KP Asia/Pyongyang|KR Asia/Seoul ROK|KW Asia/Kuwait|KY America/Cayman|KZ Asia/Almaty Asia/Aqtau Asia/Aqtobe Asia/Atyrau Asia/Oral Asia/Qostanay Asia/Qyzylorda|LA Asia/Vientiane|LB Asia/Beirut|LC America/St_Lucia|LI Europe/Vaduz|LK Asia/Colombo|LR Africa/Monrovia|LS Africa/Maseru|LS,SZ,ZA Africa/Johannesburg|LT Europe/Vilnius|LU Europe/Luxembourg|LV Europe/Riga|LY Africa/Tripoli Libya|MA Africa/Casablanca|MC Europe/Monaco|MD Europe/Chisinau Europe/Tiraspol|ME Europe/Podgorica|MF America/Marigot|MG Indian/Antananarivo|MH Kwajalein Pacific/Kwajalein Pacific/Majuro|MK Europe/Skopje|ML Africa/Bamako Africa/Timbuktu|MN Asia/Choibalsan Asia/Hovd Asia/Ulaanbaatar Asia/Ulan_Bator|MO Asia/Macao Asia/Macau|MP Pacific/Saipan|MQ America/Martinique|MR Africa/Nouakchott|MS America/Montserrat|MT Europe/Malta|MU Indian/Mauritius|MV,TF Indian/Maldives|MW Africa/Blantyre|MX America/Bahia_Banderas America/Cancun America/Chihuahua America/Ciudad_Juarez America/Ensenada America/Hermosillo America/Matamoros America/Mazatlan America/Merida America/Mexico_City America/Monterrey America/Ojinaga America/Santa_Isabel America/Tijuana Mexico/BajaNorte Mexico/BajaSur Mexico/General|MY Asia/Kuala_Lumpur|NA Africa/Windhoek|NC Pacific/Noumea|NE Africa/Niamey|NF Pacific/Norfolk|NI America/Managua|NL Europe/Amsterdam|NO Atlantic/Jan_Mayen Europe/Oslo|NP Asia/Kathmandu Asia/Katmandu|NR Pacific/Nauru|NU Pacific/Niue|NZ NZ-CHAT Pacific/Chatham|OM Asia/Muscat|PE America/Lima|PF Pacific/Gambier Pacific/Marquesas Pacific/Tahiti|PG Pacific/Bougainville|PH Asia/Manila|PK Asia/Karachi|PL Europe/Warsaw Poland|PM America/Miquelon|PN Pacific/Pitcairn|PS Asia/Gaza Asia/Hebron|PT Atlantic/Azores Atlantic/Madeira Europe/Lisbon Portugal|PW Pacific/Palau|PY America/Asuncion|RE Indian/Reunion|RO Europe/Bucharest|RU Asia/Anadyr Asia/Barnaul Asia/Chita Asia/Irkutsk Asia/Kamchatka Asia/Khandyga Asia/Krasnoyarsk Asia/Magadan Asia/Novokuznetsk Asia/Novosibirsk Asia/Omsk Asia/Sakhalin Asia/Srednekolymsk Asia/Tomsk Asia/Ust-Nera Asia/Vladivostok Asia/Yakutsk Asia/Yekaterinburg Europe/Astrakhan Europe/Kaliningrad Europe/Kirov Europe/Moscow Europe/Samara Europe/Saratov Europe/Ulyanovsk Europe/Volgograd W-SU|RU,UA Europe/Simferopol|RW Africa/Kigali|SC Indian/Mahe|SD Africa/Khartoum|SE Europe/Stockholm|SH Atlantic/St_Helena|SI Europe/Ljubljana|SJ Arctic/Longyearbyen|SK Europe/Bratislava|SL Africa/Freetown|SM Europe/San_Marino|SN Africa/Dakar|SO Africa/Mogadishu|SR America/Paramaribo|SS Africa/Juba|ST Africa/Sao_Tome|SV America/El_Salvador|SX America/Lower_Princes|SY Asia/Damascus|SZ Africa/Mbabane|TC America/Grand_Turk|TD Africa/Ndjamena|TF Indian/Kerguelen|TG Africa/Lome|TJ Asia/Dushanbe|TK Pacific/Fakaofo|TL Asia/Dili|TM Asia/Ashgabat Asia/Ashkhabad|TN Africa/Tunis|TO Pacific/Tongatapu|TR Asia/Istanbul Europe/Istanbul Turkey|TT America/Port_of_Spain|TV Pacific/Funafuti|TW Asia/Taipei ROC|TZ Africa/Dar_es_Salaam|UA Europe/Kiev Europe/Kyiv Europe/Uzhgorod Europe/Zaporozhye|UG Africa/Kampala|UM Pacific/Midway Pacific/Wake|US America/Adak America/Anchorage America/Atka America/Boise America/Chicago America/Denver America/Detroit America/Fort_Wayne America/Indiana/Indianapolis America/Indiana/Knox America/Indiana/Marengo America/Indiana/Petersburg America/Indiana/Tell_City America/Indiana/Vevay America/Indiana/Vincennes America/Indiana/Winamac America/Indianapolis America/Juneau America/Kentucky/Louisville America/Kentucky/Monticello America/Knox_IN America/Los_Angeles America/Louisville America/Menominee America/Metlakatla America/New_York America/Nome America/North_Dakota/Beulah America/North_Dakota/Center America/North_Dakota/New_Salem America/Shiprock America/Sitka America/Yakutat Navajo Pacific/Honolulu Pacific/Johnston US/Alaska US/Aleutian US/Central US/East-Indiana US/Eastern US/Hawaii US/Indiana-Starke US/Michigan US/Mountain US/Pacific|UY America/Montevideo|UZ Asia/Samarkand Asia/Tashkent|VA Europe/Vatican|VC America/St_Vincent|VE America/Caracas|VG America/Tortola|VI America/St_Thomas America/Virgin|VN Asia/Ho_Chi_Minh Asia/Saigon|VU Pacific/Efate|WF Pacific/Wallis|WS Pacific/Apia|YE Asia/Aden|YT Indian/Mayotte|ZM Africa/Lusaka|ZW Africa/Harare'.split('|').flatMap((g) => { const [c, ...z] = g.split(' '); return z.map((n) => [n, c.split(',')]); }));
+// The time zone comes from the device, so a VPN does not change it. Empty when everything fits together.
+function vpnReason(meta) {
+  if (meta.country === 'T1') return 'Tor network';
+  if (meta.hosting) return `provider ${meta.isp || 'is a known VPN or server network'}`;
+  if (!meta.country) return '';
+  const home = ZONES.get(meta.tz);
+  return !home ? `device hides its time zone (${meta.tz || 'none'})` : home.includes(meta.country) ? '' : `device time zone ${meta.tz} does not belong to ${meta.country}`;
+}
 // The same EmailJS project SC6 uses. These ids are public by design.
 const EMAILJS = { service_id: 'service_f7xdfho', template_id: 'template_me3wdpj', user_id: 'mUmPqMu2UV2nOSa4T' };
 
@@ -50,7 +96,7 @@ export default {
     if (url.pathname !== '/api') return json(200, { name: 'SC Intelligence', version: VERSION });
     if (req.method !== 'POST') return json(405, { error: 'Use POST.' });
     const text = await req.text();
-    if (text.length > 40000) return json(413, { error: 'That is too long to send.' });
+    if (text.length > (url.searchParams.has('restore') ? 25e6 : 40000)) return json(413, { error: 'That is too long to send.' });
     let body;
     try { body = JSON.parse(text); } catch { body = null; }
     if (!body || typeof body !== 'object') return json(400, { error: 'The request could not be read.' });
@@ -59,7 +105,7 @@ export default {
       ip: req.headers.get('CF-Connecting-IP') || 'unknown',
       city: cf.city || '', region: cf.region || '', country: cf.country || '',
       lat: cf.latitude || '', lon: cf.longitude || '',
-      isp: cf.asOrganization || '', hosting: HOSTING.test(cf.asOrganization || ''),
+      isp: cf.asOrganization || '', hosting: HOSTING.test(cf.asOrganization || '') || HOSTING_ASN.has(Number(cf.asn)),
       device: deviceName(req.headers.get('User-Agent') || ''),
     };
     try {
@@ -91,6 +137,7 @@ const ipKey = (ip) => {
   return full.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, '')).join(':') + '::/64';
 };
 
+const VPN_TEXT = 'You need to turn your VPN off to access this software. Turn off iCloud Private Relay or any proxy too, then try again.';
 class Refused extends Error {
   constructor(status, error, extra) { super(error); this.status = status; this.data = { error, ...extra }; }
 }
@@ -115,20 +162,22 @@ const ALL = ['personnel', 'operator', 'executive'], STAFF = ['operator', 'execut
 // action: [roles, power an operator also needs, permission a clearance level also needs]
 const MEMBERS = ['personnel', 'operator'];
 const RULES = {
-  sync: [ALL], signOut: [ALL], seenMessages: [ALL], sendMessage: [['personnel', 'operator'], null, 'message'],
+  sync: [ALL], signOut: [ALL], switchView: [ALL], seenMessages: [ALL], sendMessage: [['personnel', 'operator'], null, 'message'],
   joinMission: [['personnel', 'operator'], null, 'missions'], leaveMission: [['personnel', 'operator'], null, 'missions'],
   sendChat: [ALL, null, 'chatWrite'], deleteChat: [ALL, null, 'chatDelete'],
-  ackAnnouncement: [['personnel'], null, 'announcements'], askPublisher: [['personnel'], null, 'ask'], answerAsk: [STAFF], seenAsks: [ALL],
-  saveMission: [STAFF, 'missions'], deleteMission: [STAFF, 'missions'], decideJoin: [STAFF, 'missions'], saveDebrief: [STAFF, 'missions'],
+  ackAnnouncement: [['personnel'], null, 'announcements'], askPublisher: [['personnel'], null, 'ask'], answerAsk: [STAFF, 'answer'], seenAsks: [ALL],
+  saveMission: [STAFF, 'missions'], deleteMission: [STAFF, 'missions'], decideJoin: [STAFF, 'decide'], saveDebrief: [STAFF, 'debrief'],
   saveAnnouncement: [STAFF, 'announcements'], deleteAnnouncement: [STAFF, 'announcements'],
   savePersonnel: [STAFF, 'personnel'], setMaintenance: [STAFF, 'maintenance'], events: [STAFF, 'signins'],
-  decideDevice: [EXEC], resetDevices: [EXEC], unlock: [EXEC], demote: [EXEC], setPerms: [EXEC],
+  decideDevice: [EXEC], resetDevices: [EXEC], unlock: [EXEC], demote: [EXEC], setPerms: [EXEC], saveLevel: [EXEC], deleteLevel: [EXEC],
   deletePersonnel: [EXEC], saveOperator: [EXEC], deleteOperator: [EXEC], setLockdown: [EXEC], replyMessage: [EXEC],
   sendPopup: [EXEC], deletePopup: [EXEC], ackPopup: [MEMBERS],
-  setExecCode: [EXEC], setExecIdle: [EXEC], banIp: [EXEC], unbanIp: [EXEC], endSession: [EXEC],
+  setExecCode: [EXEC], setExecIdle: [EXEC], setVpnBlock: [EXEC], backup: [EXEC], restore: [EXEC], setExecName: [EXEC], banIp: [EXEC], unbanIp: [EXEC], endSession: [EXEC],
   saveAlert: [EXEC], deleteAlert: [EXEC], testAlert: [EXEC],
 };
 const LOG_KIND = { personnel: 'crew', operator: 'ops', executive: 'exec' };
+
+const TABLES = { docs: ['kind', 'id', 'data'], events: ['id', 'kind', 'at', 'data'], msgs: ['id', 'thread', 'mine', 'body', 'at', 'seen'], chat: ['id', 'role', 'uid', 'name', 'body', 'at', 'shown'], asks: ['id', 'post', 'uid', 'mine', 'exec', 'body', 'at', 'seen'] };
 
 export class Core extends DurableObject {
   constructor(ctx, env) {
@@ -144,7 +193,14 @@ export class Core extends DurableObject {
       CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT, uid TEXT, name TEXT, body TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS asks(id INTEGER PRIMARY KEY AUTOINCREMENT, post TEXT, uid TEXT, mine INTEGER, exec INTEGER, body TEXT, at INTEGER, seen INTEGER);
     `);
+    try { this.sql.exec('ALTER TABLE chat ADD COLUMN shown INTEGER'); } catch { /* already there */ }
     if (!this.get('config', 'pepper')) this.put('config', 'pepper', randomHex(32));
+    for (const a of this.list('alert')) {
+      if (a.actions.every((k) => ALERTS[k])) continue;
+      const old = { refused: ['wrong_code', 'disabled_code', 'locked_code', 'blocked_network', 'closed', 'brute'], unlocked: ['device_approved', 'device_refused', 'device_removed', 'code_unlocked'], join: ['join_request', 'join_required', 'join_leave', 'join_accept', 'join_decline'], chat: ['chat_personnel', 'chat_operator', 'chat_hidden', 'chat_delete'], security: ['perms', 'exec_code', 'session_end', 'alerts_changed'], ask: ['ask_question', 'ask_answer'], popup: ['popup_sent', 'popup_read'], network: ['network_block', 'network_unblock'], debrief: ['debrief_new', 'debrief_edit'] };
+      const { id, ...rest } = a;
+      this.put('alert', id, { ...rest, actions: [...new Set(a.actions.flatMap((k) => (ALERTS[k] ? k : old[k] || Object.keys(ALERTS).filter((n) => n.startsWith(k + '_')))))] });
+    }
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
@@ -169,16 +225,21 @@ export class Core extends DurableObject {
   }
   perms() { return { ...PERMS, ...this.get('config', 'perms') }; }
   powers() { return { ...POWERS, ...this.get('config', 'powers') }; }
+  // A custom level has its own name and permissions. Its rank (1 to 5) still decides what its people can see.
+  custom(role, u) { const l = u?.custom && this.get('level', u.custom); return l && l.role === role ? l : null; }
   // An operator's level decides, plus anything an executive switched on for them personally.
-  power(me, p) { return me.role === 'executive' ? (NUMERIC.includes(p) ? 5 : 1) : me.role === 'operator' ? this.powers()[p][me.user.level - 1] || (me.user.extra?.includes(p) ? 1 : 0) : 0; }
+  power(me, p) { return me.uid === 'executive' ? (NUMERIC.includes(p) ? 5 : 1) : me.role === 'executive' ? (NUMERIC.includes(p) ? 5 : 1) : me.role === 'operator' ? (this.custom('operator', me.user)?.rows[p] ?? this.powers()[p][me.user.level - 1]) || (me.user.extra?.includes(p) ? 1 : 0) : 0; }
+  // The executive code also opens the other two menus. There it acts as this stand-in with full access.
+  person(role, id) { return id === 'executive' && role !== 'executive' ? { name: 'Executive', clearance: 5, level: 5, devices: [], boss: true } : this.get(role, id); }
   // Personnel follow their clearance level's permissions; operators follow their operator level's powers.
   may(me, perm) {
-    if (me.role === 'executive') return true;
-    if (me.role === 'operator') return ['chatNames', 'chatDelete'].includes(perm) ? !!this.power(me, perm) : true;
-    return !!this.perms()[perm][me.user.clearance - 1];
+    if (me.uid === 'executive') return true;
+    if (me.role === 'operator') return perm in POWERS && perm !== 'missions' && perm !== 'announcements' ? !!this.power(me, perm) : true;
+    return !!(this.custom('personnel', me.user)?.rows[perm] ?? this.perms()[perm][me.user.clearance - 1]);
   }
+  vpnBlocked(role) { return (this.get('config', 'vpn') || { personnel: 1, operator: 1 })[role]; }
   idleFor(me) {
-    return me.role === 'executive' ? this.get('config', 'execIdle') ?? 15 : (me.role === 'operator' ? this.powers().idle[me.user.level - 1] : this.perms().idle[me.user.clearance - 1]);
+    return me.uid === 'executive' ? this.get('config', 'execIdle') ?? 15 : (this.custom(me.role, me.user)?.rows.idle ?? (me.role === 'operator' ? this.powers().idle[me.user.level - 1] : this.perms().idle[me.user.clearance - 1]));
   }
   timed(key) {
     const v = this.get('config', key);
@@ -194,17 +255,19 @@ export class Core extends DurableObject {
   // ── email alerts ──
   // who: {role, uid, name}. A rule limited to certain people never fires for someone unidentified.
   alert(key, who, text, meta) {
-    if (!ALERTS[key]) return;
+    const keys = [key].flat().filter((k) => ALERTS[k]);
+    if (!keys.length) return;
     const actor = who?.uid ? `${who.role}:${who.uid}` : '';
     for (const rule of this.list('alert')) {
-      if (rule.paused || !rule.actions.includes(key)) continue;
+      const hit = keys.find((k) => rule.actions.includes(k));
+      if (rule.paused || !hit) continue;
       if (rule.people.length && !rule.people.includes(actor)) continue;
       const lines = [text, '', `Who: ${who?.name || 'Unknown'}${who?.role ? ` (${who.role})` : ''}`, `Time: ${new Date().toUTCString()}`];
       if (meta) {
         lines.push(`IP address: ${meta.ip}`, `Location: ${[meta.city, meta.region, meta.country].filter(Boolean).join(', ') || 'Unknown'} (approximate)`,
           `Internet provider: ${meta.isp || 'Unknown'}${meta.hosting ? ' (possible VPN or proxy)' : ''}`, `Device: ${meta.device}`);
       }
-      this.ctx.waitUntil(this.email(rule, `SC Intelligence: ${ALERTS[key]}${who?.name ? ` (${who.name})` : ''}`, lines.join('\n')));
+      this.ctx.waitUntil(this.email(rule, `SC Intelligence: ${ALERTS[hit]}${who?.name ? ` (${who.name})` : ''}`, lines.join('\n')));
     }
   }
   async email(rule, subject, message) {
@@ -246,7 +309,7 @@ export class Core extends DurableObject {
     const s = this.sql.exec('SELECT * FROM sessions WHERE hash=?', hash).toArray()[0];
     if (!s || s.exp < Date.now()) return null;
     if (s.role === 'executive') return { ...s, name: 'Executive' };
-    const u = this.get(s.role, s.uid);
+    const u = this.person(s.role, s.uid);
     const duress = !!JSON.parse(s.data).duress;
     return u && !u.disabled && (duress || !u.locked) ? { ...s, name: u.name, user: u, duress } : null;
   }
@@ -268,7 +331,9 @@ export class Core extends DurableObject {
       const idle = this.idleFor(me), info = JSON.parse(me.data), now = Date.now();
       if (idle && now - (info.active || info.at) > (idle + 2) * MIN) { this.sql.exec('DELETE FROM sessions WHERE hash=?', hash); throw new Refused(401, 'You were signed out because nothing happened for a while.'); }
       if ((action !== 'sync' && action !== 'seenMessages' && action !== 'seenAsks' || body.active) && now - (info.active || 0) > 20e3) this.sql.exec('UPDATE sessions SET data=? WHERE hash=?', JSON.stringify({ ...info, active: now }), hash);
-      if (me.role !== 'executive') this.gateOpen(me.role, meta);
+      if (me.uid !== 'executive') this.gateOpen(me.role, meta);
+      // Switching a VPN on after signing in ends the visit as well.
+      if (meta.hosting && me.uid !== 'executive' && !me.duress && !me.user.allowVpn && this.vpnBlocked(me.role)) throw new Refused(403, VPN_TEXT, { vpn: true });
       const [roles, power, perm] = RULES[action];
       if (!roles.includes(me.role)) throw new Refused(403, 'Your role cannot do that.');
       // A duress session looks ordinary, but it only reads level 1 and can change nothing.
@@ -295,6 +360,7 @@ export class Core extends DurableObject {
 
   async signIn(body, meta) {
     const role = ALL.includes(body.role) ? body.role : null;
+    meta.tz = typeof body.tz === 'string' ? body.tz.slice(0, 64) : '';
     if (!role) throw new Refused(400, 'Choose an entrance.');
     const codeHash = await this.hash('code', str(body.code, 64, 'The access code'));
     const builtIn = this.env.EXEC_CODE ? await this.hash('code', this.env.EXEC_CODE.trim()) : null;
@@ -306,18 +372,31 @@ export class Core extends DurableObject {
     const record = (result) => {
       this.log('signin', { role, who: name, result, ...meta, newDevice: !known });
       const who = { role, uid: user?.id, name };
-      if (result === 'granted') this.alert({ operator: 'op_signin', personnel: 'personnel_signin', executive: 'exec_signin' }[role], who, `${name} signed in${known ? '' : ' from a device not seen before'}`, meta);
-      else if (result === 'waiting for approval') this.alert('device', who, `${name} signed in for the first time. Approve the device to let them in`, meta);
+      let fresh = false;
+      if (role !== 'executive' && user && user.id !== 'executive') {
+        // One entry per network, however often it is used.
+        const seen = this.get('net', net);
+        fresh = !seen?.people.includes(`${role}:${user.id}`);
+        this.put('net', net, { ip: meta.ip, place: [meta.city, meta.country].filter(Boolean).join(', '), isp: meta.isp, hosting: meta.hosting, last: now, people: [...new Set([...(seen?.people || []), `${role}:${user.id}`])].slice(-30) });
+        if (!seen) { const all = this.list('net'); if (all.length > 300) this.del('net', all.sort((a, b) => a.last - b.last)[0].id); }
+      }
+      if (result === 'granted') {
+        const extra = [fresh && 'new_network', meta.hosting && 'vpn'].filter(Boolean);
+        this.alert([user.id === 'executive' ? 'exec_signin' : role === 'operator' ? 'op_signin' : 'personnel_signin', ...extra], who, `${name} signed in${known ? '' : ' from a device not seen before'}${fresh ? ', on a network they have not used before' : ''}${meta.hosting ? ', possibly through a VPN or proxy' : ''}`, meta);
+      } else if (result === 'waiting for approval') this.alert('device', who, `${name} signed in for the first time. Approve the device to let them in`, meta);
       else if (result === 'duress code') this.alert('duress', who, `${name} signed in with their DURESS CODE and may be under pressure. Their real code is now locked, and the screen they opened only shows level 1 content`, meta);
       else if (result === 'locked: another device') this.alert('violation', who, `${name}'s code was used on a device that is not theirs. The code is now locked until you unlock it`, meta);
       else {
-        // One email per network per window, so guessing cannot flood the inbox.
-        const last = this.get('mailed', net);
-        if (!last || now - last > FAIL_WINDOW) { this.put('mailed', net, now); this.alert('refused', who, `A ${role} sign-in was refused: ${result}`, meta); }
+        const key = { 'wrong code': 'wrong_code', 'disabled code': 'disabled_code', 'code is locked': 'locked_code', 'blocked network': 'blocked_network', 'system closed': 'closed', VPN: 'vpn_blocked' }[result];
+        // One email per network and reason per window, so guessing cannot flood the inbox.
+        const last = this.get('mailed', `${net}|${key}`);
+        if (!last || now - last > FAIL_WINDOW) { this.put('mailed', `${net}|${key}`, now); this.alert(key, who, `A ${role} sign-in was refused: ${result}${meta.why ? `, ${meta.why}` : ''}`, meta); }
+        if (key === 'wrong_code' && this.sql.exec('SELECT COUNT(*) n FROM fails WHERE ip=?', net).one().n === FAILS_PER_IP) this.alert('brute', who, `${FAILS_PER_IP} wrong codes came from one network. It has to wait before trying again`, meta);
       }
       this.ping(STAFF);
     };
-    if (role !== 'executive' && this.get('ban', net)) { record('blocked network'); this.gateOpen(role, meta); }
+    const boss = codeHash === (this.get('config', 'execHash') || builtIn);
+    if (!boss && role !== 'executive' && this.get('ban', net)) { record('blocked network'); this.gateOpen(role, meta); }
 
     this.sql.exec('DELETE FROM fails WHERE at<?', now - FAIL_WINDOW);
     const mine = this.sql.exec('SELECT COUNT(*) n, MIN(at) first FROM fails WHERE ip=?', net).one();
@@ -332,6 +411,7 @@ export class Core extends DurableObject {
     } else {
       user = this.list(role).find((u) => u.hash === codeHash || (u.duress && u.duress === codeHash)) || null;
       duress = !!user && user.hash !== codeHash;
+      if (!user && boss) user = { id: 'executive', ...this.person(role, 'executive') };
       name = user?.name || '';
     }
     if (!user || user.disabled) {
@@ -339,9 +419,10 @@ export class Core extends DurableObject {
       record(user ? 'disabled code' : 'wrong code');
       throw new Refused(401, 'That code was not accepted.');
     }
-    if (role !== 'executive') {
+    if (role !== 'executive' && user.id !== 'executive') {
       try { this.gateOpen(role, meta); } catch (e) { record('system closed'); throw e; }
-      const { id, ...data } = user;
+      const { id, ...data } = user, why = this.vpnBlocked(role) && !data.allowVpn && !duress && vpnReason(meta);
+      if (why) { meta.why = why; record('VPN'); throw new Refused(403, VPN_TEXT, { vpn: true }); }
       if (duress) {
         data.locked = { at: now, duress: true, device: meta.device, ip: meta.ip, place: [meta.city, meta.country].filter(Boolean).join(', ') };
         this.put(role, id, data);
@@ -378,38 +459,44 @@ export class Core extends DurableObject {
     }
     const sid = randomHex(6);
     this.sql.exec('DELETE FROM sessions WHERE exp<?', now);
-    this.sql.exec('INSERT INTO sessions VALUES(?,?,?,?,?,?)', tokenHash, sid, role, user.id, now + SESSION_MS[role],
+    this.sql.exec('INSERT INTO sessions VALUES(?,?,?,?,?,?)', tokenHash, sid, role, user.id, now + SESSION_MS[user.id === 'executive' ? 'executive' : role],
       JSON.stringify({ at: now, ip: meta.ip, device: meta.device, city: meta.city, country: meta.country, duress }));
     record(duress ? 'duress code' : 'granted');
     if (!duress) this.put('known', role + ':' + device, { at: now });
-    return { token, role, name, clearance: role === 'personnel' ? user.clearance : user.level || 5 };
+    return { token, role, name, clearance: user.id === 'executive' ? 5 : role === 'personnel' ? user.clearance : user.level };
   }
 
   // ── what each role may see ──
-  do_sync(me) {
+  do_switchView(me, b, meta, { hash }) {
+    if (me.uid !== 'executive') throw new Refused(403, 'Your role cannot do that.');
+    const role = ALL.includes(b.role) ? b.role : 'executive';
+    this.sql.exec('UPDATE sessions SET role=? WHERE hash=?', role, hash);
+    return { role };
+  }
+  do_sync(me, b, meta) {
     const top = me.role === 'personnel' ? me.user.clearance : this.power(me, 'reach');
     const exec = me.role === 'executive', seen = me.duress ? 1 : top;
     const can = (p) => exec || !!this.power(me, p);
     const people = this.list('personnel'), operators = this.list('operator'), perms = this.perms();
     // Only executives ever learn who is behind an undisclosed post.
     const visible = (kind) => this.list(kind).filter((d) => d.clearance <= seen || (me.role === 'operator' && !me.duress && (d.byId === me.uid || d.reqOperators?.includes(me.uid)))).map(({ by, byId, ...d }) => ({
-      ...d, by: d.disclose ? by : 'Unknown operator', ...(exec ? { realBy: by } : {}),
+      ...d, by: !d.disclose ? 'Unknown operator' : this.may(me, 'poster') ? by : 'An operator', ...(this.may(me, 'notes') ? {} : { notes: '' }), ...(this.may(me, 'contact') ? {} : { contact: '' }), ...(exec ? { realBy: by } : {}),
       ...(me.role === 'personnel' ? {} : { editable: !me.duress && (exec || byId === me.uid || (can('editOthers') && d.clearance <= top)), own: !me.duress && byId === me.uid }),
     }));
     const out = {
-      ...this.status(), me: { role: me.role, name: me.name, clearance: top, level: me.user?.level, idle: this.idleFor(me), powers: Object.fromEntries(Object.keys(POWERS).map((p) => [p, this.power(me, p)])), can: Object.fromEntries(Object.keys(PERMS).map((p) => [p, this.may(me, p)])) },
-      missions: this.may(me, 'missions') ? visible('mission').map((m) => this.missionView(me, m, people, operators)).sort((a, b) => b.updated - a.updated) : [],
+      ...this.status(), me: { role: me.role, name: me.name, clearance: top, level: me.user?.level, custom: this.custom(me.role, me.user)?.name, boss: me.uid === 'executive' || undefined, chatName: me.uid === 'executive' ? this.execName() : me.name, canHide: me.uid === 'executive' || !!this.power(me, 'chatHide'), idle: this.idleFor(me), powers: Object.fromEntries(Object.keys(POWERS).map((p) => [p, this.power(me, p)])), can: Object.fromEntries(Object.keys(PERMS).map((p) => [p, this.may(me, p)])) },
+      missions: this.may(me, 'missions') ? visible('mission').filter((m) => ['planned', 'active'].includes(m.status) || this.may(me, 'pastMissions')).map((m) => this.missionView(me, m, people, operators)).sort((a, b) => b.updated - a.updated) : [],
       announcements: this.may(me, 'announcements') ? visible('announcement').map((a) => this.askView(me, a, people)).sort((a, b) => b.pinned - a.pinned || b.at - a.at) : [],
       chat: this.may(me, 'chatRead') && !me.duress ? this.chatView(me) : [],
     };
     // Same menu as always, with nothing real behind it.
     if (me.duress) return { ...out, ...(can('missions') ? { operatorNames: [] } : {}), ...(can('personnel') ? { personnel: [] } : {}), messages: [], unread: 0 };
     if (can('missions')) out.operatorNames = operators.map((o) => ({ id: o.id, name: o.name, level: o.level }));
-    const byName = (a, b) => a.name.localeCompare(b.name), noHash = ({ hash, duress, ...p }) => ({ ...p, hasDuress: !!duress });
+    const byName = (a, b) => a.name.localeCompare(b.name), noHash = ({ hash, duress, ...p }) => ({ ...p, hasDuress: !!duress, customName: p.custom && this.get('level', p.custom)?.name });
     // Operators manage people without seeing where they sign in from or why a code is locked.
-    if (can('personnel')) out.personnel = people.map(exec ? noHash : (p) => ({ id: p.id, name: p.name, clearance: p.clearance, disabled: p.disabled, bind: p.bind, lastSeen: p.lastSeen, locked: p.locked ? true : undefined, devices: p.devices.filter((d) => d.ok).map((d) => ({ ok: true, name: d.name })) })).sort(byName);
+    if (can('personnel')) out.personnel = people.map(exec ? noHash : (p) => ({ id: p.id, name: p.name, clearance: p.clearance, customName: p.custom && this.get('level', p.custom)?.name, disabled: p.disabled, bind: p.bind, lastSeen: p.lastSeen, locked: p.locked ? true : undefined, devices: p.devices.filter((d) => d.ok).map((d) => ({ ok: true, name: d.name })) })).sort(byName);
     if (!exec) {
-      out.popups = this.list('popup').filter((p) => this.popupFor(p, me.role, me.user, me.uid) && !(this.get('reads', p.id) || {})[`${me.role}:${me.uid}`]).sort((a, b) => a.at - b.at).map((p) => ({ id: p.id, title: p.title, body: p.body, emergency: p.emergency, at: p.at }));
+      out.popups = me.uid === 'executive' ? [] : this.list('popup').filter((p) => this.popupFor(p, me.role, me.user, me.uid) && !(this.get('reads', p.id) || {})[`${me.role}:${me.uid}`]).sort((a, b) => a.at - b.at).map((p) => ({ id: p.id, title: p.title, body: p.body, emergency: p.emergency, at: p.at }));
       out.messages = this.thread(me.role + ':' + me.uid);
       out.unread = out.messages.filter((m) => !m.mine && !m.seen).length;
       return out;
@@ -417,18 +504,24 @@ export class Core extends DurableObject {
     const online = new Set(this.ctx.getWebSockets().map((w) => w.deserializeAttachment()?.sid));
     out.operators = operators.map(noHash).sort(byName);
     out.sessions = this.sql.exec('SELECT * FROM sessions WHERE exp>? ORDER BY exp DESC', Date.now()).toArray().map((s) => ({
-      sid: s.sid, role: s.role, name: s.role === 'executive' ? 'Executive' : this.get(s.role, s.uid)?.name || 'Removed', online: online.has(s.sid), mine: s.sid === me.sid, ...JSON.parse(s.data),
+      sid: s.sid, role: s.role, name: this.person(s.role, s.uid)?.name || 'Executive', online: online.has(s.sid), mine: s.sid === me.sid, ...JSON.parse(s.data),
     }));
     out.threads = this.sql.exec('SELECT thread, MAX(id) last, SUM(CASE WHEN mine=1 AND seen=0 THEN 1 ELSE 0 END) unread FROM msgs GROUP BY thread ORDER BY last DESC').toArray().map((t) => {
-      const [role, id] = t.thread.split(':'), u = this.get(role, id);
+      const [role, id] = t.thread.split(':'), u = this.person(role, id);
       return { id: t.thread, role, name: u?.name || 'Removed account', clearance: u?.clearance, gone: !u, unread: t.unread, messages: this.thread(t.thread) };
     });
     out.unread = out.threads.reduce((n, t) => n + t.unread, 0);
+    out.networks = this.list('net').sort((a, b) => b.last - a.last).map((n) => ({
+      id: n.id, ip: n.ip, place: n.place, isp: n.isp, hosting: n.hosting, last: n.last, blocked: !!this.get('ban', n.id), mine: n.id === ipKey(meta.ip),
+      people: n.people.map((k) => { const [role, id] = k.split(':'), u = this.get(role, id); return u && { role, name: u.name, code: u.code, disabled: u.disabled }; }).filter(Boolean),
+    }));
     out.bans = this.list('ban').sort((a, b) => b.at - a.at);
     out.alerts = this.list('alert').sort((a, b) => a.at - b.at);
-    out.alertTypes = ALERTS;
+    out.alertGroups = ALERT_GROUPS;
     out.perms = perms;
+    out.vpnBlock = this.get('config', 'vpn') || { personnel: 1, operator: 1 };
     out.powers = this.powers();
+    out.levels = this.list('level').sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
     out.recent = this.sql.exec('SELECT * FROM events ORDER BY id DESC LIMIT 12').toArray().map((e) => ({ ...JSON.parse(e.data), id: e.id, at: e.at, kind: e.kind }));
     const everyone = [...people.map((u) => ['personnel', u]), ...operators.map((u) => ['operator', u])];
     out.popups = this.list('popup').sort((a, b) => b.at - a.at).map((p) => {
@@ -448,19 +541,19 @@ export class Core extends DurableObject {
   missionView(me, m, people, operators) {
     const joins = this.get('join', m.id) || {}, mine = joins[`${me.role}:${me.uid}`];
     const { reqOperators, demoted, debrief, ...out } = m;
-    if (debrief && (m.editable || debrief.clearance <= (me.duress ? 1 : me.role === 'personnel' ? me.user.clearance : this.power(me, 'reach')))) out.debrief = debrief;
+    if (debrief && this.may(me, 'debriefs') && (m.editable || debrief.clearance <= (me.duress ? 1 : me.role === 'personnel' ? me.user.clearance : this.power(me, 'reach')))) out.debrief = debrief;
     if (me.role !== 'executive') Object.assign(out, { must: this.mustJoin(m, me.role, me.uid, me.user.clearance), joined: mine?.state || null });
-    const going = Object.entries(joins).filter(([key]) => this.get(...key.split(':')));
+    const going = Object.entries(joins).filter(([key]) => this.person(...key.split(':')));
     if (m.editable) {
       // The publisher gets who they are and what they wrote; where they signed from is for executives.
       out.reqOperators = reqOperators;
-      out.roster = going.map(([key, { ip, place, device, ...j }]) => { const u = this.get(...key.split(':')); return { ...j, key, role: key.split(':')[0], name: u.name, clearance: u.clearance, level: u.level, ...(me.role === 'executive' ? { ip, place, device } : {}) }; });
+      out.roster = going.map(([key, { ip, place, device, ...j }]) => { const u = this.person(...key.split(':')); return { ...j, key, role: key.split(':')[0], name: u.name, clearance: u.clearance, level: u.level, ...(me.role === 'executive' ? { ip, place, device } : {}) }; });
       const absent = (role, list) => list.filter((u) => !u.disabled && (role === 'operator' || u.clearance >= m.clearance) && this.mustJoin(m, role, u.id, u.clearance) && joins[`${role}:${u.id}`]?.state !== 'joined')
         .map((u) => ({ key: `${role}:${u.id}`, role, name: u.name, clearance: u.clearance, level: u.level, demoted: !!demoted?.includes(`${role}:${u.id}`) }));
       out.missing = [...absent('personnel', people), ...absent('operator', operators)];
       // Someone demoted below the mission can no longer be expected to see it, but the record stays.
       for (const key of demoted || []) { const u = this.get(...key.split(':')); if (u && !out.missing.some((x) => x.key === key)) out.missing.push({ key, role: key.split(':')[0], name: u.name, clearance: u.clearance, level: u.level, demoted: true }); }
-    } else if (this.may(me, 'participants') && !me.duress) out.going = going.filter(([, j]) => j.state === 'joined').map(([key]) => this.get(...key.split(':')).name);
+    } else if (this.may(me, 'participants') && !me.duress) out.going = going.filter(([, j]) => j.state === 'joined').map(([key]) => this.person(...key.split(':')).name);
     return out;
   }
   // Questions and read receipts: each person sees only their own; the publisher and executives see all of them.
@@ -472,14 +565,20 @@ export class Core extends DurableObject {
     if (!a.own && me.role !== 'executive') return a;
     const threads = {}, audience = people.filter((p) => !p.disabled && p.clearance >= a.clearance);
     for (const m of this.sql.exec('SELECT * FROM asks WHERE post=? ORDER BY id', a.id).toArray()) (threads[m.uid] ||= []).push(line(m));
-    return { ...a, readBy: audience.filter((p) => reads[p.id]).map((p) => p.name), notRead: audience.filter((p) => !reads[p.id]).map((p) => p.name),
-      threads: Object.entries(threads).map(([uid, messages]) => { const u = this.get('personnel', uid); return { uid, name: u?.name || 'Removed account', clearance: u?.clearance, gone: !u, messages }; }) };
+    return { ...a, ...(this.power(me, 'receipts') ? { readBy: audience.filter((p) => reads[p.id]).map((p) => p.name), notRead: audience.filter((p) => !reads[p.id]).map((p) => p.name) } : {}),
+      threads: !this.power(me, 'answer') ? [] : Object.entries(threads).map(([uid, messages]) => { const u = this.person('personnel', uid); return { uid, name: u?.name || 'Removed account', clearance: u?.clearance, gone: !u, messages }; }) };
   }
+  execName() { return this.get('config', 'execName') || 'Puro'; }
+  // Everyone sees the role. Personnel names depend on the reader's level; operators and executives
+  // decide for themselves, and a name they hide reaches nobody except executives.
   chatView(me) {
-    const names = this.may(me, 'chatNames'), del = this.may(me, 'chatDelete');
-    return this.sql.exec('SELECT * FROM chat ORDER BY id DESC LIMIT 200').toArray().reverse().map((c) => {
-      const mine = c.role === me.role && c.uid === me.uid, u = c.role === 'executive' ? null : this.get(c.role, c.uid);
-      return { id: c.id, at: c.at, body: c.body, mine, from: c.role === 'executive' ? 'Executive' : names ? u?.name || c.name : 'Anonymous', ...(names && c.role !== 'executive' ? { role: c.role, clearance: u?.clearance } : {}), ...(del ? { canDelete: true } : {}) };
+    const exec = me.role === 'executive', names = this.may(me, 'chatNames'), levels = this.may(me, 'chatLevels'), del = this.may(me, 'chatDelete');
+    const since = this.may(me, 'chatHistory') ? 0 : Date.now() - DAY;
+    return this.sql.exec('SELECT * FROM chat WHERE at>=? ORDER BY id DESC LIMIT 200', since).toArray().reverse().map((c) => {
+      const mine = c.uid === me.uid && (c.role === me.role || c.uid === 'executive'), staff = c.role !== 'personnel', u = c.role === 'executive' ? { name: this.execName() } : this.get(c.role, c.uid);
+      const see = exec || mine || (staff ? !!c.shown : names);
+      return { id: c.id, at: c.at, body: c.body, mine, role: c.role, name: see ? u?.name || c.name : null, ...(see && c.role !== 'executive' && (exec || levels) ? { level: u?.level || u?.clearance } : {}),
+        ...((exec || mine) && staff && !c.shown ? { hidden: true } : {}), ...(del ? { canDelete: true } : {}) };
     });
   }
   thread(id) {
@@ -502,7 +601,7 @@ export class Core extends DurableObject {
   }
 
   // ── everyone ──
-  do_signOut(me, b, meta, { hash }) { this.sql.exec('DELETE FROM sessions WHERE hash=?', hash); this.act(me, meta, null, 'Signed out'); this.ping(EXEC); }
+  do_signOut(me, b, meta, { hash }) { this.sql.exec('DELETE FROM sessions WHERE hash=?', hash); this.act(me, meta, 'signout', 'Signed out'); this.ping(EXEC); }
   openMission(me, id) {
     const m = this.get('mission', String(id));
     if (!m || (me.role === 'personnel' && m.clearance > me.user.clearance) || (me.role === 'operator' && m.clearance > this.power(me, 'reach') && m.byId !== me.uid && !m.reqOperators.includes(me.uid))) throw new Refused(404, 'That mission is not available.');
@@ -517,16 +616,17 @@ export class Core extends DurableObject {
     if (joins[key] && !must) throw new Refused(403, 'Your request was declined.');
     joins[key] = { state: must ? 'joined' : 'requested', note: str(b.note, 500), at: Date.now(), ip: meta.ip, place: [meta.city, meta.country].filter(Boolean).join(', '), device: meta.device };
     this.put('join', String(b.id), joins);
-    this.act(me, meta, 'join', must ? 'Joined a required mission' : 'Asked to join a mission', m.title + (joins[key].note ? `. Note: ${joins[key].note}` : ''));
+    this.act(me, meta, must ? 'join_required' : 'join_request', must ? 'Joined a required mission' : 'Asked to join a mission', m.title + (joins[key].note ? `. Note: ${joins[key].note}` : ''));
     this.ping();
   }
   do_leaveMission(me, b, meta) {
     const m = this.openMission(me, b.id), key = `${me.role}:${me.uid}`, joins = this.get('join', String(b.id)) || {};
     if (!joins[key] || joins[key].state === 'declined') return;
+    if (joins[key].state === 'joined' && !this.may(me, 'leave')) throw new Refused(403, 'Your clearance level cannot leave a mission after joining.');
     if (this.mustJoin(m, me.role, me.uid, me.user.clearance)) throw new Refused(403, 'This mission is required, so you cannot leave it.');
     delete joins[key];
     this.put('join', String(b.id), joins);
-    this.act(me, meta, 'join', 'Left a mission', m.title);
+    this.act(me, meta, 'join_leave', 'Left a mission', m.title);
     this.ping();
   }
   do_decideJoin(me, b, meta) {
@@ -534,7 +634,7 @@ export class Core extends DurableObject {
     if (!j) throw new Refused(404, 'That request is no longer there.');
     j.state = b.accept ? 'joined' : 'declined';
     this.put('join', String(b.id), joins);
-    this.act(me, meta, 'join', b.accept ? 'Mission request accepted' : 'Mission request declined', `${this.get(...b.key.split(':'))?.name || 'Removed account'}, ${m.title}`);
+    this.act(me, meta, b.accept ? 'join_accept' : 'join_decline', b.accept ? 'Mission request accepted' : 'Mission request declined', `${this.person(...b.key.split(':'))?.name || 'Removed account'}, ${m.title}`);
     this.ping();
   }
   do_saveDebrief(me, b, meta) {
@@ -542,7 +642,7 @@ export class Core extends DurableObject {
     if (see > reach) throw new Refused(403, `Your operator level can only file up to clearance ${reach}.`);
     const outcome = ['Success', 'Partial success', 'Failed'].includes(b.outcome) ? b.outcome : 'Success';
     this.put('mission', String(b.id), { ...m, status: m.status === 'cancelled' ? 'cancelled' : 'completed', updated: now, debrief: { outcome, body: str(b.body, 8000, 'The report'), clearance: see, at: now } });
-    this.act(me, meta, 'debrief', m.debrief ? 'Debrief edited' : 'Mission completed, debrief filed', `${m.title}: ${outcome} (clearance ${see})`);
+    this.act(me, meta, m.debrief ? 'debrief_edit' : 'debrief_new', m.debrief ? 'Debrief edited' : 'Mission completed, debrief filed', `${m.title}: ${outcome} (clearance ${see})`);
     this.ping();
   }
   do_demote(me, b, meta) {
@@ -554,25 +654,27 @@ export class Core extends DurableObject {
     if (u[f] === 1) throw new Refused(400, `${u.name} is already at level 1.`);
     const from = u[f];
     u[f] = Math.max(1, from - (m.demote || 1));
+    delete u.custom; // a demotion moves them to the normal level below
     this.put(role, uid, u);
     this.put('mission', String(b.id), { ...m, demoted: [...(m.demoted || []), key] });
-    this.act(me, meta, 'demotion', `${role === 'operator' ? 'Operator' : 'Personnel'} demoted`, `${u.name}, level ${from} to ${u[f]}, for missing ${m.title}`);
+    this.act(me, meta, ['demotion', 'level_change'], `${role === 'operator' ? 'Operator' : 'Personnel'} demoted`, `${u.name}, level ${from} to ${u[f]}, for missing ${m.title}`);
     this.ping();
   }
   do_sendChat(me, b, meta) {
-    const body = str(b.body, 1000, 'The message');
+    const body = str(b.body, 1000, 'The message'), role = me.uid === 'executive' ? 'executive' : me.role;
+    const shown = role === 'personnel' ? null : role === 'operator' && !this.power(me, 'chatHide') ? 1 : b.show ? 1 : 0;
     if (!this.may(me, 'chatRead')) throw new Refused(403, 'Your clearance level does not allow that.');
-    if (this.sql.exec('SELECT COUNT(*) n FROM chat WHERE role=? AND uid=? AND at>?', me.role, me.uid, Date.now() - MIN).one().n >= 20) throw new Refused(429, 'You are sending messages too quickly. Wait a minute.');
-    this.sql.exec('INSERT INTO chat(role,uid,name,body,at) VALUES(?,?,?,?,?)', me.role, me.uid, me.name, body, Date.now());
+    if (this.sql.exec('SELECT COUNT(*) n FROM chat WHERE role=? AND uid=? AND at>?', role, me.uid, Date.now() - MIN).one().n >= 20) throw new Refused(429, 'You are sending messages too quickly. Wait a minute.');
+    this.sql.exec('INSERT INTO chat(role,uid,name,body,at,shown) VALUES(?,?,?,?,?,?)', role, me.uid, role === 'executive' ? this.execName() : me.name, body, Date.now(), shown);
     this.sql.exec('DELETE FROM chat WHERE id<=(SELECT MAX(id) FROM chat)-2000');
-    this.act(me, meta, 'chat', 'Wrote in main chat', body);
+    this.act(me, meta, role === 'executive' ? null : role === 'personnel' ? 'chat_personnel' : ['chat_operator', ...(shown === 0 ? ['chat_hidden'] : [])], shown === 0 ? 'Wrote in main chat with their name hidden' : 'Wrote in main chat', body);
     this.ping();
   }
   do_deleteChat(me, b, meta) {
     const c = this.sql.exec('SELECT * FROM chat WHERE id=?', Number(b.id) || 0).toArray()[0];
     if (!c) return;
     this.sql.exec('DELETE FROM chat WHERE id=?', c.id);
-    this.act(me, meta, 'chat', 'Deleted a main chat message', `${c.name}: ${c.body}`);
+    this.act(me, meta, 'chat_delete', 'Deleted a main chat message', `${c.name}: ${c.body}`);
     this.ping();
   }
   announcementFor(me, id) {
@@ -591,15 +693,15 @@ export class Core extends DurableObject {
     const a = this.announcementFor(me, b.id), body = str(b.body, 1000, 'The message');
     if (this.sql.exec('SELECT COUNT(*) n FROM asks WHERE uid=? AND mine=1 AND at>?', me.uid, Date.now() - MIN).one().n >= 10) throw new Refused(429, 'You are sending messages too quickly. Wait a minute.');
     this.sql.exec('INSERT INTO asks(post,uid,mine,exec,body,at,seen) VALUES(?,?,1,0,?,?,0)', String(b.id), me.uid, body, Date.now());
-    this.act(me, meta, 'ask', `Asked about "${a.title}"`, body);
+    this.act(me, meta, 'ask_question', `Asked about "${a.title}"`, body);
     this.ping();
   }
   do_answerAsk(me, b, meta) {
-    const a = this.get('announcement', String(b.id)), u = this.get('personnel', String(b.uid)), body = str(b.body, 1000, 'The message');
+    const a = this.get('announcement', String(b.id)), u = this.person('personnel', String(b.uid)), body = str(b.body, 1000, 'The message');
     if (!a || (me.role !== 'executive' && a.byId !== me.uid)) throw new Refused(403, 'Only the person who posted this can answer.');
     if (!u || !this.sql.exec('SELECT COUNT(*) n FROM asks WHERE post=? AND uid=?', String(b.id), String(b.uid)).one().n) throw new Refused(404, 'That question no longer exists.');
     this.sql.exec('INSERT INTO asks(post,uid,mine,exec,body,at,seen) VALUES(?,?,0,?,?,?,0)', String(b.id), String(b.uid), a.byId === me.uid ? 0 : 1, body, Date.now());
-    this.act(me, meta, 'ask', `Answered ${u.name} about "${a.title}"`, body);
+    this.act(me, meta, 'ask_answer', `Answered ${u.name} about "${a.title}"`, body);
     this.ping();
   }
   do_seenAsks(me, b) {
@@ -636,10 +738,11 @@ export class Core extends DurableObject {
     const old = b.id ? this.owned(me, kind, b.id) : null;
     const id = b.id ? String(b.id) : randomHex(8), now = Date.now(), reach = this.power(me, 'reach');
     if (level(b.clearance) > reach) throw new Refused(403, `Your operator level can only post up to clearance ${reach}.`);
+    if (b.disclose === false && (!old || old.disclose) && !this.power(me, 'undisclosed')) throw new Refused(403, 'Your operator level cannot post undisclosed.');
     // Someone else editing a post cannot change whether its author is named.
     const disclose = old && old.byId !== me.uid ? old.disclose : b.disclose !== false;
     this.put(kind, id, { ...old, ...fields, notes: str(b.notes, 3000), contact: str(b.contact, 300), clearance: level(b.clearance), label: LABELS.includes(b.label) ? b.label : LABELS[0], disclose, at: old?.at || now, updated: now, by: old?.by || me.name, byId: old?.byId || me.uid });
-    this.act(me, meta, kind, `${label} ${old ? 'edited' : 'published'}`, `${fields.title} (${fields.level ? `mission level ${fields.level}, ` : ''}clearance ${b.clearance}${disclose ? '' : ', undisclosed'})`);
+    this.act(me, meta, [`${kind}_${old ? 'edit' : 'new'}`, ...(!old && !disclose && me.role === 'operator' ? ['undisclosed'] : [])], `${label} ${old ? 'edited' : 'published'}`, `${fields.title} (${fields.level ? `mission level ${fields.level}, ` : ''}clearance ${b.clearance}${disclose ? '' : ', undisclosed'})`);
     this.ping();
     return { id };
   }
@@ -648,7 +751,7 @@ export class Core extends DurableObject {
     this.del(kind, String(id));
     if (kind === 'mission') this.del('join', String(id));
     else { this.del('reads', String(id)); this.sql.exec('DELETE FROM asks WHERE post=?', String(id)); }
-    this.act(me, meta, kind, `${label} deleted`, old.title);
+    this.act(me, meta, `${kind}_delete`, `${label} deleted`, old.title);
     this.ping();
   }
   do_saveMission(me, b, meta) {
@@ -665,6 +768,7 @@ export class Core extends DurableObject {
   }
   do_deleteMission(me, b, meta) { this.deletePost(me, meta, 'mission', 'Mission', b.id); }
   do_saveAnnouncement(me, b, meta) {
+    if (b.pinned && !this.power(me, 'pin') && !(b.id && this.get('announcement', String(b.id))?.pinned)) throw new Refused(403, 'Your operator level cannot pin announcements.');
     return this.savePost(me, meta, 'announcement', 'Announcement', b, { title: str(b.title, 120, 'The title'), body: str(b.body, 4000, 'The announcement'), pinned: !!b.pinned });
   }
   do_deleteAnnouncement(me, b, meta) { this.deletePost(me, meta, 'announcement', 'Announcement', b.id); }
@@ -672,26 +776,37 @@ export class Core extends DurableObject {
   // ── people ──
   codeTaken(h, except) { return [...this.list('personnel'), ...this.list('operator')].some((u) => (u.hash === h || u.duress === h) && u.id !== except); }
   saveAccount(me, meta, role, b, { codeHash, duressHash, builtIn }, fields) {
-    const old = b.id ? this.get(role, String(b.id)) : null;
+    const old = b.id ? this.get(role, String(b.id)) : null; // the code is kept so executives can look it up; nobody else is ever sent it
     if (b.id && !old) throw new Refused(404, 'That account no longer exists.');
     if (!old && !codeHash) throw new Refused(400, 'The access code is empty.');
     if ((codeHash || duressHash || b.noDuress) && !this.power(me, 'addCodes')) throw new Refused(403, 'Your operator level cannot add or change access codes.');
     const reach = this.power(me, 'reach');
     if (role === 'personnel' && (fields.clearance > reach || old?.clearance > reach)) throw new Refused(403, `Your operator level can only manage personnel up to clearance ${reach}.`);
+    if (role === 'personnel' && !this.power(me, 'setClearance') && fields.clearance !== (old?.clearance || 1)) throw new Refused(403, old ? 'Your operator level cannot change clearance.' : 'Your operator level can only add people at clearance 1.');
+    if (!!b.disabled !== !!old?.disabled && !this.power(me, 'disable')) throw new Refused(403, 'Your operator level cannot disable or restore access.');
     // Only executives can switch the device check off.
     const bind = me.role === 'executive' ? b.bind !== false : old?.bind ?? true;
     const id = b.id ? String(b.id) : randomHex(8), name = str(b.name, 60, 'The nickname');
+    const rankOf = role === 'operator' ? 'level' : 'clearance';
+    // Only executives hand out custom levels. If someone else moves a person to another level, the custom one ends.
+    let custom = old?.custom && old[rankOf] === fields[rankOf] ? old.custom : null;
+    if (me.role === 'executive' && b.custom !== undefined) custom = b.custom ? String(b.custom) : null;
+    const chosen = custom && this.get('level', custom);
+    if (custom && chosen?.role !== role) throw new Refused(404, 'That custom level no longer exists.');
+    if (chosen) fields[rankOf] = chosen.rank;
     const finalCode = codeHash || old.hash, finalDuress = duressHash || (b.noDuress ? null : old?.duress || null);
     if (finalCode === finalDuress) throw new Refused(400, 'The duress code must be different from the normal code.');
     for (const h of [codeHash, duressHash]) {
       if (h && (this.codeTaken(h, id) || h === builtIn || h === this.get('config', 'execHash'))) throw new Refused(409, 'That code cannot be used. Choose a different one.');
     }
-    const next = { ...old, name, ...fields, bind, devices: old?.devices || [], disabled: !!b.disabled, hash: finalCode, duress: finalDuress, at: old?.at || Date.now() };
+    const allowVpn = me.role === 'executive' ? !!b.allowVpn : !!old?.allowVpn;
+    const next = { ...old, name, ...fields, allowVpn, custom: custom || undefined, bind, devices: old?.devices || [], disabled: !!b.disabled, hash: finalCode, code: codeHash ? String(b.code).trim() : old?.code, duress: finalDuress, at: old?.at || Date.now() };
     if (!next.bind && !next.locked?.duress) delete next.locked;
     this.put(role, id, next);
     if (old && (codeHash || next.disabled)) this.endSessions(role, id);
-    const notes = [role === 'personnel' && old?.clearance !== next.clearance ? `clearance level ${next.clearance}` : '', role === 'operator' && old?.level !== next.level ? `operator level ${next.level}` : '', role === 'operator' && (old?.extra || []).join() !== (next.extra || []).join() ? `extra permissions: ${next.extra.join(', ') || 'none'}` : '', old && codeHash ? 'new code' : '', duressHash ? 'duress code set' : b.noDuress && old?.duress ? 'duress code removed' : '', old && old.disabled !== next.disabled ? (next.disabled ? 'access disabled' : 'access restored') : '', old && old.bind !== next.bind ? `device check ${next.bind ? 'on' : 'off'}` : ''].filter(Boolean);
-    this.act(me, meta, role, `${role === 'operator' ? 'Operator' : 'Personnel'} ${old ? 'updated' : 'added'}`, name + (notes.length ? ` (${notes.join(', ')})` : ''));
+    const notes = [chosen && old?.custom !== custom ? `custom level ${chosen.name}` : '', role === 'personnel' && old?.clearance !== next.clearance ? `clearance level ${next.clearance}` : '', role === 'operator' && old?.level !== next.level ? `operator level ${next.level}` : '', role === 'operator' && (old?.extra || []).join() !== (next.extra || []).join() ? `extra permissions: ${next.extra.join(', ') || 'none'}` : '', old && codeHash ? 'new code' : '', duressHash ? 'duress code set' : b.noDuress && old?.duress ? 'duress code removed' : '', old && old.disabled !== next.disabled ? (next.disabled ? 'access disabled' : 'access restored') : '', old && old.bind !== next.bind ? `device check ${next.bind ? 'on' : 'off'}` : ''].filter(Boolean);
+    const moved = old && (old.custom !== next.custom || old.clearance !== next.clearance || old.level !== next.level);
+    this.act(me, meta, [`${role}_${old ? 'edit' : 'add'}`, moved && 'level_change', old && codeHash && 'code_change', old && !old.disabled && next.disabled && 'access_off', old?.disabled && !next.disabled && 'access_on'].filter(Boolean), `${role === 'operator' ? 'Operator' : 'Personnel'} ${old ? 'updated' : 'added'}`, name + (notes.length ? ` (${notes.join(', ')})` : ''));
     this.ping();
     return { id };
   }
@@ -700,7 +815,7 @@ export class Core extends DurableObject {
     if (!old) return;
     this.del(role, String(id));
     this.endSessions(role, String(id));
-    this.act(me, meta, role, `${role === 'operator' ? 'Operator' : 'Personnel'} removed`, old.name);
+    this.act(me, meta, `${role}_remove`, `${role === 'operator' ? 'Operator' : 'Personnel'} removed`, old.name);
     this.ping();
   }
   do_savePersonnel(me, b, meta, h) { return this.saveAccount(me, meta, 'personnel', b, h, { clearance: level(b.clearance) }); }
@@ -723,10 +838,10 @@ export class Core extends DurableObject {
     // Approving binds this one device and drops any others that were waiting.
     u.devices = b.approve ? [{ ...d, ok: true }] : u.devices.filter((x) => x !== d);
     // It can also settle the nickname and clearance in the same step.
-    if (b.approve && role === 'personnel' && b.clearance !== undefined) u.clearance = level(b.clearance);
+    if (b.approve && role === 'personnel' && b.clearance !== undefined && level(b.clearance) !== u.clearance) { u.clearance = level(b.clearance); delete u.custom; }
     if (b.approve && b.name !== undefined) u.name = str(b.name, 60, 'The nickname');
     this.put(role, id, u);
-    this.act(me, meta, 'unlocked', b.approve ? 'Device approved' : 'Device refused', `${u.name}, ${d.name}, ${d.ip}${b.approve && role === 'personnel' ? ` (clearance level ${u.clearance})` : ''}`);
+    this.act(me, meta, b.approve ? 'device_approved' : 'device_refused', b.approve ? 'Device approved' : 'Device refused', `${u.name}, ${d.name}, ${d.ip}${b.approve && role === 'personnel' ? ` (clearance level ${u.clearance})` : ''}`);
     this.ping();
   }
   do_unlock(me, b, meta) {
@@ -734,14 +849,38 @@ export class Core extends DurableObject {
     const { locked, ...rest } = u;
     this.put(role, id, { ...rest, devices: b.newDevice ? [] : u.devices });
     this.endSessions(role, id);
-    this.act(me, meta, 'unlocked', 'Code unlocked', `${u.name}, ${b.newDevice ? 'next device needs approval' : 'same device as before'}`);
+    this.act(me, meta, 'code_unlocked', 'Code unlocked', `${u.name}, ${b.newDevice ? 'next device needs approval' : 'same device as before'}`);
     this.ping();
   }
   do_resetDevices(me, b, meta) {
     const { role, id, u } = this.account(me, b);
     this.put(role, id, { ...u, devices: [] });
     this.endSessions(role, id);
-    this.act(me, meta, 'unlocked', 'Device removed', `${u.name}, next device needs approval`);
+    this.act(me, meta, 'device_removed', 'Device removed', `${u.name}, next device needs approval`);
+    this.ping();
+  }
+  cleanRow(p, v) { return p === 'idle' ? idleOf(v) : NUMERIC.includes(p) ? level(v) : v ? 1 : 0; }
+  do_saveLevel(me, b, meta) {
+    const old = b.id ? this.get('level', String(b.id)) : null;
+    if (b.id && !old) throw new Refused(404, 'That level no longer exists.');
+    const role = old ? old.role : b.role === 'operator' ? 'operator' : 'personnel', base = role === 'operator' ? this.powers() : this.perms(), rank = level(b.rank ?? old?.rank);
+    const name = str(b.name ?? old?.name, 30, 'The level name'), id = old ? String(b.id) : randomHex(5);
+    if (this.list('level').some((l) => l.id !== id && l.role === role && l.name.toLowerCase() === name.toLowerCase())) throw new Refused(409, 'There is already a level with that name.');
+    if (!old && this.list('level').length >= 40) throw new Refused(400, 'You can have 40 custom levels at most.');
+    // A new level starts as a copy of the normal level with the same rank.
+    const rows = Object.fromEntries(Object.keys(base).map((p) => [p, b.rows && p in b.rows ? this.cleanRow(p, b.rows[p]) : old?.rows[p] ?? base[p][rank - 1]]));
+    this.put('level', id, { name, role, rank, rows, at: old?.at || Date.now() });
+    if (old && old.rank !== rank) for (const { id: uid, ...u } of this.list(role)) if (u.custom === id) this.put(role, uid, { ...u, [role === 'operator' ? 'level' : 'clearance']: rank });
+    this.act(me, meta, 'perms', `Custom level ${old ? 'changed' : 'added'}`, `${name} (${role}, ranks as level ${rank})`);
+    this.ping();
+    return { id };
+  }
+  do_deleteLevel(me, b, meta) {
+    const old = this.get('level', String(b.id));
+    if (!old) return;
+    this.del('level', String(b.id));
+    for (const { id, custom, ...u } of this.list(old.role)) if (custom === String(b.id)) this.put(old.role, id, u);
+    this.act(me, meta, 'perms', 'Custom level removed', old.name);
     this.ping();
   }
   do_setPerms(me, b, meta) {
@@ -749,11 +888,11 @@ export class Core extends DurableObject {
     for (const p of Object.keys(base)) {
       const row = b.rows?.[p];
       if (!Array.isArray(row) || row.length !== 5) throw new Refused(400, 'The permissions could not be read.');
-      next[p] = row.map((v) => (p === 'idle' ? idleOf(v) : NUMERIC.includes(p) ? level(v) : v ? 1 : 0));
+      next[p] = row.map((v) => this.cleanRow(p, v));
       next[p].forEach((v, i) => { if (v !== before[p][i]) changes.push(`level ${i + 1} ${p} ${NUMERIC.includes(p) ? v : v ? 'on' : 'off'}`); });
     }
     this.put('config', op ? 'powers' : 'perms', next);
-    if (changes.length) this.act(me, meta, 'security', `${op ? 'Operator' : 'Clearance'} permissions changed`, changes.join(', '));
+    if (changes.length) this.act(me, meta, 'perms', `${op ? 'Operator' : 'Clearance'} permissions changed`, changes.join(', '));
     this.ping();
   }
 
@@ -764,7 +903,7 @@ export class Core extends DurableObject {
     if (to === 'some' && !people.length) throw new Refused(400, 'Choose at least one person.');
     const title = str(b.title, 120, 'The title'), id = randomHex(8);
     this.put('popup', id, { title, body: str(b.body, 2000, 'The message'), emergency: !!b.emergency, to, people, at: Date.now() });
-    this.act(me, meta, 'popup', b.emergency ? 'Emergency broadcast sent' : 'Pop-up message sent', `${title} (to ${to === 'some' ? people.map((k) => this.get(...k.split(':')).name).join(', ') : { all: 'everyone', personnel: 'all personnel', operator: 'all operators' }[to]})`);
+    this.act(me, meta, 'popup_sent', b.emergency ? 'Emergency broadcast sent' : 'Pop-up message sent', `${title} (to ${to === 'some' ? people.map((k) => this.get(...k.split(':')).name).join(', ') : { all: 'everyone', personnel: 'all personnel', operator: 'all operators' }[to]})`);
     this.ping();
     return { id };
   }
@@ -772,14 +911,14 @@ export class Core extends DurableObject {
     const old = this.get('popup', String(b.id));
     if (!old) return;
     this.del('popup', String(b.id)); this.del('reads', String(b.id));
-    this.act(me, meta, 'popup', 'Pop-up message removed', old.title);
+    this.act(me, meta, null, 'Pop-up message removed', old.title);
     this.ping();
   }
   do_ackPopup(me, b, meta) {
     const p = this.get('popup', String(b.id)), reads = this.get('reads', String(b.id)) || {}, key = `${me.role}:${me.uid}`;
     if (!p || reads[key] || !this.popupFor(p, me.role, me.user, me.uid)) return;
     this.put('reads', String(b.id), { ...reads, [key]: Date.now() });
-    this.act(me, meta, 'popup', 'Acknowledged a pop-up message', p.title);
+    this.act(me, meta, 'popup_read', 'Acknowledged a pop-up message', p.title);
     this.ping();
   }
 
@@ -789,42 +928,73 @@ export class Core extends DurableObject {
     if (mins < 0 || mins > 43200) throw new Refused(400, 'Choose a duration of 30 days or less.');
     const v = { on: !!b.on, reason: str(b.reason, 300), until: b.on && mins ? Date.now() + mins * MIN : null, at: Date.now() };
     this.put('config', key, v);
-    this.act(me, meta, key, `${label} ${v.on ? 'started' : 'ended'}`, v.on ? [v.reason, mins ? `${mins} min` : 'until ended'].filter(Boolean).join(', ') : '');
+    this.act(me, meta, `${key}_${v.on ? 'start' : 'end'}`, `${label} ${v.on ? 'started' : 'ended'}`, v.on ? [v.reason, mins ? `${mins} min` : 'until ended'].filter(Boolean).join(', ') : '');
     this.ping();
   }
   do_setLockdown(me, b, meta) { this.setTimed(me, b, meta, 'lockdown', 'Lockdown'); }
   do_setMaintenance(me, b, meta) { this.setTimed(me, b, meta, 'maintenance', 'Maintenance'); }
   do_replyMessage(me, b, meta) {
     const [role, id] = String(b.thread).split(':');
-    if (!['personnel', 'operator'].includes(role) || !this.get(role, id)) throw new Refused(404, 'That account no longer exists.');
+    if (!['personnel', 'operator'].includes(role) || !this.person(role, id)) throw new Refused(404, 'That account no longer exists.');
     const body = str(b.body, 2000, 'The message');
     this.sql.exec('INSERT INTO msgs(thread,mine,body,at,seen) VALUES(?,0,?,?,0)', role + ':' + id, body, Date.now());
-    this.act(me, meta, null, `Replied to ${this.get(role, id).name}`, body);
+    this.act(me, meta, null, `Replied to ${this.person(role, id).name}`, body);
     this.ping();
   }
   do_setExecCode(me, b, meta, { codeHash }) {
     if (!codeHash) throw new Refused(400, 'The access code is empty.');
     if (this.codeTaken(codeHash)) throw new Refused(409, 'That code cannot be used. Choose a different one.');
     this.put('config', 'execHash', codeHash);
-    this.sql.exec("DELETE FROM sessions WHERE role='executive' AND sid<>?", me.sid);
-    this.act(me, meta, 'security', 'Executive code changed', 'Other executive sessions were signed out');
+    this.sql.exec("DELETE FROM sessions WHERE uid='executive' AND sid<>?", me.sid);
+    this.act(me, meta, 'exec_code', 'Executive code changed', 'Other executive sessions were signed out');
     this.ping();
   }
-  do_setExecIdle(me, b, meta) { this.put('config', 'execIdle', idleOf(b.minutes)); this.act(me, meta, 'security', 'Executive auto sign-out changed', Number(b.minutes) ? `${b.minutes} min` : 'never'); this.ping(EXEC); }
+  do_setExecName(me, b, meta) { this.put('config', 'execName', str(b.name, 60, 'The name')); this.act(me, meta, 'exec_code', 'Executive chat name changed', str(b.name, 60)); this.ping(); }
+  do_setVpnBlock(me, b, meta) {
+    const v = { personnel: b.personnel ? 1 : 0, operator: b.operator ? 1 : 0 };
+    this.put('config', 'vpn', v);
+    this.act(me, meta, 'exec_code', 'VPN blocking changed', `personnel ${v.personnel ? 'on' : 'off'}, operators ${v.operator ? 'on' : 'off'}`);
+    this.ping(EXEC);
+  }
+  // A backup holds everything except who is signed in right now.
+  do_backup(me, b, meta) {
+    this.act(me, meta, 'backup', 'Backup downloaded');
+    const all = (q) => this.sql.exec(q).raw().toArray();
+    return { format: 'sc-intelligence-backup', version: VERSION, at: Date.now(), tables: Object.fromEntries(Object.entries(TABLES).map(([t, cols]) => [t, all(`SELECT ${cols.join(',')} FROM ${t}`)])) };
+  }
+  do_restore(me, b, meta) {
+    const d = b.data, bad = () => { throw new Refused(400, 'That file is not a complete SC Intelligence backup. Nothing was changed.'); };
+    if (d?.format !== 'sc-intelligence-backup' || !d.tables) bad();
+    for (const [t, cols] of Object.entries(TABLES)) if (!Array.isArray(d.tables[t]) || d.tables[t].some((row) => !Array.isArray(row) || row.length !== cols.length || row.some((v) => v !== null && typeof v !== 'string' && typeof v !== 'number'))) bad();
+    try { for (const row of d.tables.docs) JSON.parse(row[2]); for (const row of d.tables.events) JSON.parse(row[3]); } catch { bad(); }
+    const pepper = d.tables.docs.find((row) => row[0] === 'config' && row[1] === 'pepper');
+    if (!pepper || !/^"[0-9a-f]{64}"$/.test(pepper[2])) bad();
+    this.ctx.storage.transactionSync(() => {
+      for (const [t, cols] of Object.entries(TABLES)) {
+        this.sql.exec(`DELETE FROM ${t}`);
+        for (const row of d.tables[t]) this.sql.exec(`INSERT INTO ${t}(${cols.join(',')}) VALUES(${cols.map(() => '?').join(',')})`, ...row);
+      }
+      this.sql.exec('DELETE FROM sessions'); this.sql.exec('DELETE FROM fails');
+    });
+    this.key = null; // codes are checked with the key that came with the backup
+    this.act(me, meta, 'backup', 'Backup restored', `Made ${new Date(Number(d.at) || 0).toUTCString()}`);
+    this.ping();
+  }
+  do_setExecIdle(me, b, meta) { this.put('config', 'execIdle', idleOf(b.minutes)); this.act(me, meta, 'exec_code', 'Executive auto sign-out changed', Number(b.minutes) ? `${b.minutes} min` : 'never'); this.ping(EXEC); }
   do_banIp(me, b, meta) {
     const ip = str(b.ip, 60, 'The IP address');
     if (!/^\d{1,3}(\.\d{1,3}){3}$|^(?=.*:)[0-9a-f:]{3,45}$/i.test(ip)) throw new Refused(400, 'That is not a valid IP address.');
     if (ipKey(ip) === ipKey(meta.ip)) throw new Refused(400, 'That is the network you are using right now.');
     this.put('ban', ipKey(ip), { ip, at: Date.now() });
-    this.act(me, meta, 'network', 'Network blocked', ip);
+    this.act(me, meta, 'network_block', 'Network blocked', ip);
     this.ping();
   }
-  do_unbanIp(me, b, meta) { this.del('ban', String(b.id)); this.act(me, meta, 'network', 'Network unblocked', String(b.id).slice(0, 60)); this.ping(); }
+  do_unbanIp(me, b, meta) { this.del('ban', String(b.id)); this.act(me, meta, 'network_unblock', 'Network unblocked', String(b.id).slice(0, 60)); this.ping(); }
   do_endSession(me, b, meta) {
     const s = this.sql.exec('SELECT * FROM sessions WHERE sid=?', String(b.sid)).toArray()[0];
     if (!s) return;
     this.sql.exec('DELETE FROM sessions WHERE sid=?', s.sid);
-    this.act(me, meta, 'security', 'Session ended', s.role === 'executive' ? 'Executive' : this.get(s.role, s.uid)?.name || 'Removed account');
+    this.act(me, meta, 'session_end', 'Session ended', this.person(s.role, s.uid)?.name || 'Executive');
     this.ping();
   }
   do_saveAlert(me, b, meta) {
@@ -837,7 +1007,7 @@ export class Core extends DurableObject {
     const old = b.id ? this.get('alert', String(b.id)) : null, id = old ? String(b.id) : randomHex(8);
     if (!old && this.list('alert').length >= 20) throw new Refused(400, 'You can have 20 email alerts at most.');
     this.put('alert', id, { ...old, email, actions, people, paused: !!b.paused, at: old?.at || Date.now() });
-    this.act(me, meta, 'security', `Email alert ${old ? 'updated' : 'added'}`, email);
+    this.act(me, meta, 'alerts_changed', `Email alert ${old ? 'updated' : 'added'}`, email);
     this.ping(EXEC);
     return { id };
   }
@@ -845,7 +1015,7 @@ export class Core extends DurableObject {
     const old = this.get('alert', String(b.id));
     if (!old) return;
     this.del('alert', String(b.id));
-    this.act(me, meta, 'security', 'Email alert deleted', old.email);
+    this.act(me, meta, 'alerts_changed', 'Email alert deleted', old.email);
     this.ping(EXEC);
   }
   async do_testAlert(me, b) {

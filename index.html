@@ -11,7 +11,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315060a'/%3E%3Cg fill='none' stroke='%23ef2f45' stroke-width='2.4'%3E%3Ccircle cx='16' cy='16' r='11' stroke-dasharray='46 9'/%3E%3Ccircle cx='16' cy='16' r='6.5' stroke-dasharray='25 6'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='2.6' fill='%23ef2f45'/%3E%3C/svg%3E">
 <style>
 @font-face{font-family:Manrope;src:url(fonts/manrope.woff2) format('woff2');font-weight:200 800;font-display:swap}
-@font-face{font-family:Archivo;src:url(fonts/archivo.woff2) format('woff2');font-weight:100 900;font-stretch:62% 125%;font-display:swap}
+@font-face{font-family:Chakra;src:url(fonts/chakra.woff2) format('woff2');font-weight:600;font-display:swap}
 :root{
   --bg:#15060a;--deep:#0e0306;--surface:#200a10;--raised:#2c1017;--line:#45202a;--ink:#f8ebe8;--dim:#c39a98;
   --red:#ef2f45;--blood:#9c1122;--amber:#f3b84e;--green:#86d6ae;--r:5px;color-scheme:dark
@@ -19,7 +19,7 @@
 *{box-sizing:border-box;margin:0}
 html{background:var(--bg);-webkit-text-size-adjust:100%}
 body{min-height:100dvh;font:500 15px/1.55 Manrope,system-ui,sans-serif;color:var(--ink);background:var(--bg);overflow-x:hidden}
-h1,h2,h3,.wide{font-family:Archivo,Manrope,sans-serif;font-stretch:122%;font-weight:700;line-height:1.15;letter-spacing:-.01em;text-wrap:balance}
+h1,h2,h3,.wide{font-family:Chakra,Manrope,sans-serif;font-weight:600;line-height:1.15;text-wrap:balance}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none}
 a{color:inherit}
@@ -36,12 +36,14 @@ a{color:inherit}
 .btn.sm{min-height:36px;padding:6px 12px;font-size:13.5px}
 .btn.quiet{background:none;border-color:transparent;color:var(--dim)}
 .btn.quiet:hover{color:var(--ink);background:var(--raised)}
+.btn.on{background:var(--blood);border-color:var(--red)}
 .btn.armed{background:var(--amber);border-color:var(--amber);color:#1e1000}
 .btn:disabled{opacity:.5;cursor:default}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .grow{flex:1;min-width:0}
 label.field{display:grid;gap:6px;font-weight:650;font-size:14px}
 label.field small,.hint{font-weight:500;color:var(--dim);font-size:13px}
+input[type=file]{padding-block:9px}
 input:not([type=checkbox]):not([type=radio]),textarea,select{width:100%;min-height:44px;padding:10px 12px;background:var(--deep);border:1px solid var(--line);border-radius:var(--r);font-size:16px;font-weight:500}
 input::placeholder,textarea::placeholder{color:#8d6463}
 textarea{resize:vertical;line-height:1.55}
@@ -63,21 +65,22 @@ legend{font-weight:650;font-size:14px;padding:0;margin-bottom:6px}
 .emblem .lit{stroke:var(--red);filter:drop-shadow(0 0 5px rgba(239,47,69,.7))}
 
 /* entrance */
-#gate{position:relative;isolation:isolate;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(380px,1fr);overflow:hidden;background:radial-gradient(ellipse 62% 80% at 27% 52%,#5c0614 0,#2b050d 45%,#0c0205 100%)}
-.beam{position:absolute;z-index:-1;pointer-events:none;mix-blend-mode:screen;border-radius:50%}
-.b1{width:70vmax;height:70vmax;left:-22vmax;top:-34vmax;background:radial-gradient(circle,rgba(255,16,46,.5),transparent 62%);animation:drift 13s ease-in-out infinite alternate}
-.b2{width:58vmax;height:58vmax;left:14vmax;bottom:-36vmax;background:radial-gradient(circle,rgba(226,0,38,.55),transparent 62%);animation:drift 17s ease-in-out infinite alternate-reverse}
-.b3{width:44vmax;height:44vmax;right:-24vmax;top:-20vmax;background:radial-gradient(circle,rgba(190,0,40,.4),transparent 64%);animation:drift 21s ease-in-out infinite alternate}
-@keyframes drift{from{transform:translate(0,0) scale(1);opacity:.65}to{transform:translate(5vmax,4vmax) scale(1.14);opacity:1}}
+#gate{position:relative;isolation:isolate;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(380px,1fr);overflow:hidden;background:linear-gradient(90deg,#2a040c 0,#1b0409 48%,#0b0204 100%)}
+#gate::before{content:'';position:absolute;inset:0;z-index:-1;background:
+  radial-gradient(ellipse 34% 46% at var(--lx,27%) var(--ly,50%),rgba(255,28,56,.42),transparent 72%),
+  linear-gradient(100deg,transparent 8%,rgba(255,30,60,.13) 20%,transparent 31%),
+  linear-gradient(76deg,transparent 24%,rgba(255,30,60,.10) 35%,transparent 45%),
+  radial-gradient(ellipse 60% 22% at 27% 101%,rgba(255,24,52,.5),transparent 72%)}
 #gate .art{position:relative}
-#gate .tri{position:absolute;width:min(96vh,56vw);aspect-ratio:1;top:50%;left:50%;transform:translate(-50%,-50%)}
+#gate .tri{position:absolute;width:min(92vh,54vw);aspect-ratio:1;top:50%;left:50%;transform:translate(-50%,-50%);cursor:grab;touch-action:pan-y}#gate .tri:active{cursor:grabbing}
+#gate .tri.still{cursor:default;padding:18%}
 .doors{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:24px 0 14px}
 .doors div{display:flex;justify-content:space-between;gap:8px;padding:10px 13px;border:1px solid rgba(255,120,130,.24);border-radius:var(--r);background:rgba(12,2,5,.45);font-size:14px}
 .doors .free b{color:var(--green)}.doors .shut{border-color:var(--red);background:rgba(160,0,26,.35)}.doors .shut b{color:#ff8e99}
 .local{display:flex;align-items:baseline;gap:12px;margin-top:24px;font-size:14px}.local time{font-size:22px;font-variant-numeric:tabular-nums}
 .by{margin-top:6px;font-size:14px;color:#ff8e99;font-weight:650}
 #gate main{align-self:center;padding:48px clamp(24px,6vw,88px) 48px 24px;max-width:600px;width:100%;position:relative}
-#gate h1{font-size:clamp(34px,4.6vw,60px);font-weight:800;letter-spacing:-.025em;line-height:1}
+#gate h1{font-size:clamp(40px,5vw,68px);letter-spacing:-.015em;line-height:1;white-space:nowrap}
 #gate form{display:grid;gap:14px;margin-top:14px}
 #gate .code{font-size:22px;letter-spacing:.16em;min-height:58px;padding-inline:16px}
 #gate .code::placeholder{letter-spacing:0;font-size:16px}
@@ -157,6 +160,18 @@ legend{font-weight:650;font-size:14px;padding:0;margin-bottom:6px}
 .grid input[type=checkbox]{width:22px;height:22px;display:block;margin:auto}
 .grid select{min-height:38px;padding:5px 6px;width:58px}
 
+.seg.views label{padding:6px 4px;font-size:12.8px}
+.role{font-weight:750;font-size:12.5px;line-height:20px;padding:0 8px;border-radius:3px;background:var(--green);color:#06231a}.role.operator{background:#f5cf3c;color:#2b2100}.role.executive{background:var(--red);color:#1a0206}
+.msg.by-personnel{background:#12291f;border-left:3px solid var(--green)}.msg.by-operator{background:#332a0c;border-left:3px solid #f5cf3c}.msg.by-executive{background:#4a0b18;border-left:3px solid var(--red)}
+.as{padding:10px 14px 0;border-top:1px solid var(--line);gap:5px 9px}.as+form{border-top:0!important}.link{text-decoration:underline;color:var(--ink);padding:4px}
+.pickas{display:grid;gap:5px;justify-items:start;text-align:left;padding:15px 17px;border:1px solid var(--line);border-radius:var(--r);background:var(--deep)}.pickas:hover{background:var(--raised);border-color:#6a3340}
+.agroup{border:1px solid var(--line);border-radius:var(--r);padding:2px 13px;background:var(--deep)}.agroup+.agroup{margin-top:7px}.agroup summary{display:flex;align-items:center;gap:10px}.agroup[open] summary{border-bottom:1px solid var(--line);margin-bottom:5px}
+#update{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);z-index:60;background:#f5cf3c;color:#2b2100;font-weight:700;padding:11px 20px;border-radius:var(--r);box-shadow:0 6px 30px rgba(0,0,0,.5);max-width:calc(100vw - 24px)}
+.codetag{font-family:Chakra,Manrope,sans-serif;font-weight:600;letter-spacing:.06em;border:1px solid var(--line);border-radius:3px;padding:0 8px;background:var(--deep);font-size:14px}
+.seg.levels label{white-space:nowrap}
+.permrow{display:flex;align-items:center;gap:18px;padding:13px 4px;border-bottom:1px solid var(--line);cursor:pointer}.permrow small{display:block;color:var(--dim);font-size:13.5px;max-width:66ch}.permrow input{width:23px;height:23px}.permrow select{min-height:40px;padding:6px 8px;flex:none}
+.grid .grp th{background:var(--deep);color:var(--dim);font-size:13px;padding-block:8px}
+.savebar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:20px;padding:12px 0}.savebar.on{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);z-index:3}
 .navgroup{font-size:12.5px;font-weight:650;color:#a87d7b;padding:9px 12px 2px}
 .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--surface)}
 .tile{text-align:left;padding:13px 17px;border-left:1px solid var(--line);display:flex;align-items:baseline;gap:9px;color:var(--dim)}
@@ -202,14 +217,16 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 #offline{position:fixed;inset:0 0 auto;background:var(--amber);color:#1e1000;text-align:center;font-weight:650;padding:6px 14px;z-index:40;font-size:14px}
 
 @media(max-width:860px){
-  #gate{display:block;background:radial-gradient(ellipse 120% 52% at 50% 18%,#660617 0,#2b050d 50%,#0c0205 100%)}
-  #gate .art{height:31vh;min-height:200px}
-  #gate .tri{width:min(88vw,39vh)}
+  #gate{display:block;--lx:50%;--ly:17%;background:linear-gradient(#2d040d 0,#190309 46%,#0b0204 100%)}
+  #gate::before{background:radial-gradient(ellipse 78% 24% at 50% 17%,rgba(255,28,56,.46),transparent 74%),linear-gradient(112deg,transparent 12%,rgba(255,30,60,.13) 30%,transparent 46%),linear-gradient(68deg,transparent 46%,rgba(255,30,60,.10) 62%,transparent 78%)}
+  #gate .art{height:33vh;min-height:220px}
+  #gate .tri{width:min(96vw,43vh)}
   #gate main{padding:6px 22px 30px;margin:auto}
   .doors{margin:14px 0 10px;gap:8px}.doors div{padding:9px 10px;font-size:12.8px;white-space:nowrap}
   #side .end .btn{min-height:34px;padding:4px 10px}
   #app{display:block}
   #side{position:sticky;height:auto;padding:12px 0 0;gap:10px;border-right:0;border-bottom:1px solid var(--line);z-index:5;overflow:visible}
+  .seg.views{margin:0 16px}
   #side .who{padding:0 16px}.who .emblem{width:38px;height:38px}
   #nav{display:flex;overflow-x:auto;padding:0 12px 10px;scrollbar-width:none}
   #nav button{white-space:nowrap;padding:8px 13px}
@@ -224,6 +241,7 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
   .chat .threads{border-right:0;border-bottom:1px solid var(--line);max-height:180px}
   .pair{grid-template-columns:1fr}
   .navgroup{display:none}
+  .seg.levels label{padding:10px 1px;font-size:12.4px}
   .tiles{grid-template-columns:1fr 1fr}.tile:nth-child(3){border-left:0}.tile:nth-child(n+3){border-top:1px solid var(--line)}
   .log thead{display:none}
   .log,.log tbody,.log tr,.log td{display:block}
@@ -237,46 +255,90 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 </head>
 <body>
 <div id="offline" hidden role="status">Connection lost. Trying to reconnect.</div>
+<button id="update" type="button" hidden></button>
 <div id="root"></div>
 <div id="toast" hidden role="status"></div>
 <dialog id="dlg"></dialog>
 <dialog id="pop" aria-labelledby="popT"></dialog>
 <script>
 'use strict';
-const VERSION = '1.0.0';
+const VERSION = '1.2.0';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
 const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
 const STATUS = { planned: 'Planned', active: 'Active', completed: 'Completed', cancelled: 'Cancelled' };
 const ROLE = { personnel: 'Personnel', operator: 'Operator', executive: 'Executive' };
-// Rows of the two permission tables. [name, explanation]
-const POWERS = {
-  reach: ['Highest clearance', 'Sees, posts to and manages people up to this clearance'],
-  missionMax: ['Highest mission level', 'Can post missions up to this level'],
-  announcements: ['Post announcements', 'And change their own'],
-  missions: ['Post missions', 'And accept people who ask to join them'],
-  editOthers: ['Change posts by others', 'Edit or delete what other operators posted'],
-  signins: ['See personnel sign-ins', 'Time, location, IP address and device'],
-  chatNames: ['See names in main chat', 'Who wrote each message'],
-  chatDelete: ['Delete chat messages', 'In the main chat'],
-  maintenance: ['Control maintenance', 'Close the site to personnel'],
-  personnel: ['Open the Personnel page', 'Change nicknames, clearance and access'],
-  addCodes: ['Add personnel codes', 'Also needs Open the Personnel page'],
-  idle: ['Sign out when idle', 'After this long without touching anything'],
+// Everything a level can be allowed to do: {group: {id: [name, what it means]}}
+const POWER_GROUPS = {
+  'Limits': {
+    reach: ['Highest clearance', 'They see, post to and manage people up to this clearance. Anything above it stays hidden from them.'],
+    missionMax: ['Highest mission level', 'The top mission level they can post. Levels 3 to 5 are the required ones, so 2 means they can never force anyone to take part.'],
+    idle: ['Sign out when idle', 'How long the screen can sit untouched before they have to enter their code again.'],
+  },
+  'Announcements': {
+    announcements: ['Post announcements', 'Write new ones, and edit or delete their own.'],
+    pin: ['Pin to the top', 'Keep an announcement above all the others.'],
+    receipts: ['See who has read it', 'The names of everyone who did and did not acknowledge their announcement.'],
+    answer: ['Read and answer private questions', 'Questions personnel send about their announcements. Without this, only you can answer them.'],
+  },
+  'Missions': {
+    missions: ['Post missions', 'Write new ones, and edit or delete their own.'],
+    decide: ['Accept or decline requests', 'Answer people who ask to join their missions.'],
+    debrief: ['Complete and debrief', 'Close their mission and file the report.'],
+    join: ['Ask to join missions', 'Missions they are required for stay open to them either way.'],
+    participants: ['See who is taking part', 'Names on missions posted by others.'],
+  },
+  'Other people\'s posts': {
+    undisclosed: ['Post as Unknown operator', 'Hide their name on a post. You always see who it really was.'],
+    editOthers: ['Edit and delete posts by others', 'Any announcement or mission within their clearance limit, including its requests and debrief.'],
+  },
+  'Main chat and messages': {
+    chatRead: ['Read main chat', 'Without this, Main chat is missing from their menu.'],
+    chatWrite: ['Write in main chat', 'Needs Read main chat.'],
+    chatNames: ['See the names of personnel', 'Otherwise their messages only say Personnel. Operators and executives choose for themselves whether to show their name.'],
+    chatLevels: ['See clearance levels', 'The level next to any name they are allowed to see.'],
+    chatHistory: ['See older messages', 'Otherwise only the last 24 hours.'],
+    chatHide: ['Hide their own name', 'Lets them post as just Operator. Nobody sees who it was except you. Without this, their name always shows.'],
+    chatDelete: ['Delete anyone\'s messages', 'Removes it for everyone. The executive log keeps a copy.'],
+    message: ['Message you privately', 'The Message executive admin page.'],
+  },
+  'Managing personnel': {
+    personnel: ['Open the Personnel page', 'See the list of people and change nicknames. The four below need this one.'],
+    addCodes: ['Add people and change codes', 'Create new access codes, replace old ones and set duress codes.'],
+    setClearance: ['Change clearance', 'Raise or lower someone, up to their own clearance limit. Without this, people they add start at level 1.'],
+    disable: ['Disable or restore access', 'Shut someone out without deleting them.'],
+    signins: ['See personnel sign-ins', 'Time, IP address, approximate location and device of every attempt.'],
+  },
+  'System': { maintenance: ['Start and end maintenance', 'Closes the whole site to personnel while it is on.'] },
 };
-const PERMS = {
-  missions: ['See missions', 'At or below their own clearance'],
-  join: ['Ask to join missions', 'Required missions are always open to them'],
-  participants: ['See who is taking part', 'Names on each mission'],
-  announcements: ['See announcements', 'At or below their own clearance'],
-  chatRead: ['Read main chat', ''],
-  chatWrite: ['Write in main chat', 'Needs Read main chat'],
-  chatNames: ['See names in main chat', 'Who wrote each message'],
-  chatDelete: ['Delete chat messages', 'In the main chat'],
-  ask: ['Ask about announcements', 'Private questions to whoever posted it'],
-  message: ['Message executives', 'A private conversation with you'],
-  idle: ['Sign out when idle', 'After this long without touching anything'],
+const PERM_GROUPS = {
+  'Limits': { idle: ['Sign out when idle', 'How long the screen can sit untouched before they have to enter their code again.'] },
+  'Missions': {
+    missions: ['See missions', 'Only ones at or below their own clearance. Without this, Missions is missing from their menu.'],
+    pastMissions: ['See finished missions', 'Completed and cancelled ones, under Past.'],
+    join: ['Ask to join optional missions', 'Level 1 and 2. Required missions are always open to the people who must take part.'],
+    leave: ['Leave after joining', 'Drop out of an optional mission once accepted. They can always withdraw an unanswered request.'],
+    participants: ['See who is taking part', 'The names of everyone who joined.'],
+    notes: ['See extra notes', 'The extra notes on missions and announcements.'],
+    contact: ['See contact details', 'How to reach the person in charge.'],
+    debriefs: ['Read debriefs', 'Reports on finished missions, if their clearance covers the report.'],
+  },
+  'Announcements': {
+    announcements: ['See announcements', 'Only ones at or below their own clearance. Without this, Announcements is missing from their menu.'],
+    ask: ['Ask or tell something', 'Send a private question to whoever posted it.'],
+    poster: ['See who posted', 'The operator\'s name on posts that are not undisclosed. Otherwise it says An operator.'],
+  },
+  'Main chat and messages': {
+    chatRead: ['Read main chat', 'Without this, Main chat is missing from their menu.'],
+    chatWrite: ['Write in main chat', 'Needs Read main chat.'],
+    chatNames: ['See the names of personnel', 'Otherwise their messages only say Personnel. Operators and executives choose for themselves whether to show their name.'],
+    chatLevels: ['See clearance levels', 'The level next to any name they are allowed to see.'],
+    chatHistory: ['See older messages', 'Otherwise only the last 24 hours.'],
+    chatDelete: ['Delete anyone\'s messages', 'Removes it for everyone. The executive log keeps a copy.'],
+    message: ['Message you privately', 'The Message executive admin page.'],
+  },
 };
+const POWERS = Object.assign({}, ...Object.values(POWER_GROUPS)), NUMBERS = ['reach', 'missionMax', 'idle'];
 
 /* ── small helpers ── */
 const $ = (s, r = document) => r.querySelector(s);
@@ -321,32 +383,90 @@ function emblem(lit) {
   });
   return svg;
 }
-// The entrance: the same triangles as glowing solid frames, turning in depth.
+// The entrance: one solid triangle, drawn live by the graphics chip. It can be spun by hand,
+// and it answers typing, a wrong code and a successful sign-in.
+const TRI = `precision highp float;
+uniform vec2 R;uniform vec3 A;uniform float T,L,P,D;
+const float K=1.7320508;
+mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
+float tri(vec2 p,float r){p.x=abs(p.x)-r;p.y+=r/K;if(p.x+K*p.y>0.)p=vec2(p.x-K*p.y,-K*p.x-p.y)/2.;p.x-=clamp(p.x,-2.*r,0.);return -length(p)*sign(p.y);}
+float ext(float d,float z,float h,float b){vec2 w=vec2(d+b,abs(z)-h+b);return min(max(w.x,w.y),0.)+length(max(w,0.))-b;}
+vec3 outerP(vec3 p){p.yz*=rot(A.y);p.xz*=rot(A.x);return p;}
+vec3 innerP(vec3 p){p.yz*=rot(A.y);p.xz*=rot(-A.z);return p;}
+// x: distance, y: material (0 metal, 2 core)
+vec2 map(vec3 p){
+  vec3 q=outerP(p);float t=tri(q.xy,1.18),ring=abs(t+.17)-.17;
+  float body=ext(ring,q.z,.2,.05);
+  vec3 c=innerP(p);float core=ext(tri(c.xy,.4),c.z,.1,.03);
+  vec2 m=vec2(body,0.);if(core<m.x)m=vec2(core,2.);return m;}
+vec3 nor(vec3 p){vec2 e=vec2(.0012,-.0012);return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x);}
+// A dark studio: two long red lamps, a thin white one above, a red floor.
+vec3 room(vec3 d){
+  vec3 c=vec3(.018,.002,.005);
+  c+=vec3(2.6,.10,.17)*smoothstep(.34,.0,abs(d.x+.74))*smoothstep(-.75,.35,d.y);
+  c+=vec3(1.5,.03,.09)*smoothstep(.2,.0,abs(d.x-.84))*smoothstep(-.9,.2,d.y);
+  c+=vec3(2.3,1.55,1.5)*smoothstep(.09,.0,abs(d.y-.72))*smoothstep(.9,.2,abs(d.x));
+  c+=vec3(.9,.02,.06)*smoothstep(-.35,-1.,d.y);return c;}
+void main(){
+  vec2 u=(gl_FragCoord.xy*2.-R)/R.y;vec3 ro=vec3(0.,.33,-5.2),rd=normalize(vec3(u*.35,1.));
+  float t=3.4,best=1e3,glow=0.,bt=3.4,m=0.;
+  for(int i=0;i<64;i++){vec2 h=map(ro+rd*t);
+    if(h.x<best){best=h.x;bt=t;m=h.y;}
+    vec3 c=innerP(ro+rd*t);glow+=.012/(.03+abs(ext(tri(c.xy,.4),c.z,.1,.03)));
+    if(h.x<.0015||t>7.2)break;t+=h.x*.86;}
+  float px=2.2/R.y*bt*.35,a=1.-smoothstep(0.,px*1.6,best);vec3 col=vec3(0.);
+  vec3 hot=mix(vec3(1.,.07,.13),vec3(1.,.42,.36),clamp(L*.16+P*.25,0.,1.));
+  float e=(.85+L*.28+P*.7)*(1.-.8*D);
+  if(a>0.){vec3 p=ro+rd*bt,n=nor(p),v=-rd;
+    if(m<.5){
+      float f=pow(1.-max(dot(n,v),0.),4.);vec3 r=reflect(rd,n);
+      float ao=clamp(map(p+n*.12).x/.12,0.,1.);
+      float dc=length(p);float near=max(dot(n,-normalize(p)),0.)/(.25+dc*dc);
+      vec3 o=outerP(p);r=normalize(r+vec3(o.x,o.y-.3,0.)*.34); // slightly curved faces, so reflections travel across them
+      col=room(r)*mix(vec3(.3,.1,.11),vec3(1.),f)*(.3+.7*ao);
+      col+=vec3(.045,.006,.011)*(.6+.5*o.y)+hot*near*1.25*e;
+      float side=1.-smoothstep(.1,.35,abs(outerP(n).z)),band=smoothstep(.032+px,.032-px,abs(o.z));
+      col=mix(col,hot*1.7*e,band*side);col+=hot*.3*e*side*exp(-max(abs(o.z)-.032,0.)*26.);
+    }else{float f=max(dot(n,v),0.);col=hot*e*(.22+1.25*f*f*f)+room(reflect(rd,n))*.5+vec3(.55,.3,.27)*pow(1.-f,3.)*e;}}
+  vec3 halo=vec3(1.,.07,.14)*glow*.05*e*mix(1.,.45,a);
+  col=col*a+halo;col=1.-exp(-col*1.25);col=pow(col,vec3(.88));
+  float edge=smoothstep(1.,.72,length(u));float al=clamp(max(a,max(halo.r,halo.g)),0.,1.)*mix(edge,1.,a);
+  gl_FragColor=vec4(col*mix(edge,1.,a),al);}`;
 function spinner() {
-  const c = h('canvas.tri', { 'aria-hidden': 'true' }), g = c.getContext('2d'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-  const st = { lit: 0, busy: false, open: false }, glow = SIZES.map(() => 0);
-  const sparks = Array.from({ length: 46 }, () => ({ a: Math.random() * 6.28, r: 40 + Math.random() * 105, y: Math.random() * 240 - 120, v: .1 + Math.random() * .3, s: .4 + Math.random() * 1.3 }));
-  let angle = .55, last = performance.now(), speed = .42;
+  const c = h('canvas.tri', { 'aria-hidden': 'true' }), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const st = { lit: 0, busy: false, open: false, kick() {}, deny() {} };
+  let gl = null; try { gl = c.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance' }); } catch { /* not available */ }
+  const make = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+  let prog = null;
+  if (gl) { prog = gl.createProgram(); gl.attachShader(prog, make(gl.VERTEX_SHADER, 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}')); gl.attachShader(prog, make(gl.FRAGMENT_SHADER, TRI)); gl.linkProgram(prog); }
+  // Without 3D graphics, the flat emblem takes its place.
+  if (!gl || !gl.getProgramParameter(prog, gl.LINK_STATUS)) { const e = emblem(5); e.classList.add('tri', 'still'); return Object.assign(e, { st }); }
+  gl.useProgram(prog); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.bindAttribLocation(prog, 0, 'p');
+  gl.vertexAttribPointer(gl.getAttribLocation(prog, 'p'), 2, gl.FLOAT, false, 0, 0);
+  const U = Object.fromEntries(['R', 'A', 'T', 'L', 'P', 'D'].map((n) => [n, gl.getUniformLocation(prog, n)]));
+  let yaw = -.5, inner = .3, speed = .5, pitch = .16, lit = 0, pulse = 0, denied = 0, aimX = 0, aimY = 0, leanX = 0, leanY = 0, drag = null, last = performance.now(), sharp = Math.min(2, devicePixelRatio || 1), slow = 0, lost = false;
+  st.kick = (n) => { pulse = Math.min(1.4, pulse + .55); if (!calm) speed += .9 * n; };
+  st.deny = () => { denied = 1; pulse = 0; if (!calm) speed = -3.2; };
+  c.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; c.setPointerCapture(e.pointerId); pulse = Math.max(pulse, .5); });
+  c.addEventListener('pointermove', (e) => { if (!drag) return; const dx = (e.clientX - drag.x) / c.clientWidth * 4.6; yaw += dx; speed = dx * 60 * .5; pitch = Math.max(-.7, Math.min(.8, pitch + (e.clientY - drag.y) / c.clientWidth * 2)); drag = { x: e.clientX, y: e.clientY }; });
+  for (const ev of ['pointerup', 'pointercancel']) c.addEventListener(ev, () => { drag = null; speed = Math.max(-9, Math.min(9, speed)); });
+  c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
+  const look = (e) => { if (!c.isConnected) { if (st.seen) removeEventListener('pointermove', look); return; } aimX = e.clientX / innerWidth - .5; aimY = e.clientY / innerHeight - .5; };
+  addEventListener('pointermove', look, { passive: true });
+  const ease = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
   function frame(now) {
-    if (!c.isConnected) return;
-    const dt = Math.min(.05, (now - last) / 1000); last = now;
-    speed += ((st.open ? 2.6 : st.busy ? 4.2 : .42) - speed) * Math.min(1, dt * 3); if (!calm) angle += dt * speed;
-    const size = c.clientWidth, d = Math.min(2, devicePixelRatio || 1);
-    if (c.width !== Math.round(size * d)) c.width = c.height = Math.round(size * d);
-    const k = c.width / 290, mid = c.width / 2; g.clearRect(0, 0, c.width, c.height); g.globalCompositeOperation = 'lighter'; g.lineJoin = g.lineCap = 'round';
-    const tilt = .2 + Math.sin(now / 3800) * .09;
-    const at = (x, y, z, turn) => { const X = x * Math.cos(turn) + z * Math.sin(turn), Z0 = z * Math.cos(turn) - x * Math.sin(turn), Y = y * Math.cos(tilt) - Z0 * Math.sin(tilt), Z = y * Math.sin(tilt) + Z0 * Math.cos(tilt), p = 420 / (420 + Z); return [mid + X * p * k, mid + (Y + 12) * p * k, Z]; };
-    for (const q of sparks) { if (!calm) { q.a += q.v * dt * (1 + speed); q.y -= dt * 9 * q.s; if (q.y < -125) q.y = 125; } const [x, y, z] = at(Math.cos(q.a) * q.r, q.y, Math.sin(q.a) * q.r, 0); g.fillStyle = `rgba(255,70,80,${Math.max(.08, .55 - z / 260) * (1 - Math.abs(q.y) / 130)})`; g.beginPath(); g.arc(x, y, q.s * k, 0, 6.3); g.fill(); }
-    SIZES.forEach((s, i) => {
-      glow[i] += ((i < st.lit ? 1 : 0) - glow[i]) * Math.min(1, dt * 7);
-      const turn = angle * (i % 2 ? -1 : 1) * (1 - i * .11) + i * .42, x = s * .866, depth = 5 + i * 1.6, hot = glow[i];
-      const pts = [[0, -s], [x, s / 2], [-x, s / 2]], A = pts.map(([a, b]) => at(a, b, -depth, turn)), B = pts.map(([a, b]) => at(a, b, depth, turn));
-      const edge = (p, q, w, al) => { const near = Math.max(.25, Math.min(1, .72 - (p[2] + q[2]) / (s * 3.4)));
-        for (const [ww, aa, col] of [[w * 5.5, .07, '255,20,45'], [w * 2.4, .2, '255,28,52'], [w, .95, hot > .5 ? '255,190,180' : '255,58,76']]) { g.strokeStyle = `rgba(${col},${aa * al * near * (.72 + hot * .5)})`; g.lineWidth = ww * k; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); } };
-      g.fillStyle = `rgba(255,20,45,${.035 + hot * .07})`; g.beginPath(); A.forEach((p, n) => g[n ? 'lineTo' : 'moveTo'](p[0], p[1])); g.fill();
-      for (let n = 0; n < 3; n++) { edge(A[n], A[(n + 1) % 3], 1.9, 1); edge(B[n], B[(n + 1) % 3], 1.9, .8); edge(A[n], B[n], 1.3, .7); }
-    });
-    requestAnimationFrame(frame);
+    if (!c.isConnected) { if (st.seen) { gl.getExtension('WEBGL_lose_context')?.loseContext(); return; } requestAnimationFrame(frame); return; }
+    st.seen = true; if (lost) return;
+    const raw = (now - last) / 1000, dt = Math.min(.05, raw); last = now;
+    // Drop the sharpness, not the smoothness, on a slower phone.
+    slow = raw > .03 && raw < .5 ? slow + 1 : Math.max(0, slow - .5); if (slow > 14 && sharp > .8) { sharp *= .8; slow = 0; }
+    if (!calm && !drag) { speed = ease(speed, st.open ? 9 : st.busy ? 5 : .5, 1.7, dt); yaw += speed * dt; pitch = ease(pitch, .16, 1.2, dt); }
+    if (!calm) inner += dt * (.35 + Math.abs(speed) * .75);
+    lit = ease(lit, st.open ? 7 : st.lit, 9, dt); pulse = ease(pulse, st.busy ? .5 : 0, 3.4, dt); denied = ease(denied, 0, 1.9, dt);
+    leanX = ease(leanX, aimX, 4, dt); leanY = ease(leanY, aimY, 4, dt);
+    const px = Math.max(2, Math.round(c.clientWidth * sharp)); if (c.width !== px) c.width = c.height = px;
+    gl.viewport(0, 0, px, px); gl.uniform2f(U.R, px, px); gl.uniform3f(U.A, yaw - .36 * Math.sin(2 * yaw) + leanX * .7, pitch + leanY * .45, inner); gl.uniform1f(U.T, now / 1000); gl.uniform1f(U.L, lit); gl.uniform1f(U.P, pulse); gl.uniform1f(U.D, denied);
+    gl.drawArrays(gl.TRIANGLES, 0, 3); requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
   return Object.assign(c, { st });
@@ -361,7 +481,7 @@ async function api(action, body) {
   let res, out;
   try {
     // text/plain keeps this a simple request, so the browser needs no extra round trip.
-    res = await fetch(API + '/api', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...body, action, token: session?.token }) });
+    res = await fetch(API + '/api' + (action === 'restore' ? '?restore' : ''), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...body, action, token: session?.token }) });
     out = await res.json();
   } catch { throw Object.assign(new Error('SC Intelligence could not be reached. Check your connection and try again.'), { offline: true }); }
   if (!res.ok) throw Object.assign(new Error(out.error || 'Something went wrong. Try again.'), { status: res.status, data: out });
@@ -400,14 +520,25 @@ setInterval(async () => {
   if (left <= 0) { try { await api('signOut'); } catch { /* leaving anyway */ } if (session) leave(`You were signed out after ${plural(data.me.idle, 'minute')} without activity.`); }
   else if (left < 30000 && !warned) { warned = true; toast('Still there? You are about to be signed out.'); }
 }, 3000);
+// The published page says which version is newest. An older open page offers to reload.
+const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+const reload = (v) => location.replace(`${location.pathname}?v=${v}`);
+async function checkVersion() {
+  let latest = null;
+  try { latest = (await (await fetch(`${location.pathname}?v=${Date.now()}`, { cache: 'no-store' })).text()).match(/const VERSION = '([^']+)'/)?.[1]; } catch { /* offline */ }
+  const old = latest && newer(latest, VERSION), b = $('#update');
+  b.hidden = !old; if (old) { b.textContent = `Version ${VERSION} is outdated. Tap to refresh`; b.onclick = () => { b.textContent = `Updating to ${latest}`; reload(latest); }; }
+  return old ? latest : latest ? 'current' : null;
+}
+checkVersion(); setInterval(() => { if (!document.hidden) checkVersion(); }, 120000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
 // Fetches the newest data, and the newest page if the site was updated.
 async function refreshAll(btn) {
   btn.disabled = true; btn.textContent = 'Refreshing';
   await refresh();
-  let latest = null;
-  try { latest = (await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' })).text()).match(/const VERSION = '([^']+)'/)?.[1]; } catch { /* offline */ }
-  if (latest && latest !== VERSION) { toast(`Updating to version ${latest}`); setTimeout(() => location.replace(location.pathname + '?v=' + latest), 700); return; }
-  toast(latest ? `Everything is up to date. Version ${VERSION}` : `Refreshed. Version ${VERSION}`);
+  const v = await checkVersion();
+  if (v && v !== 'current') { toast(`Updating to version ${v}`); setTimeout(() => reload(v), 700); return; }
+  toast(v ? `Everything is up to date. Version ${VERSION}` : `Refreshed. Version ${VERSION}`);
   render();
 }
 function leave(message, info) {
@@ -445,12 +576,12 @@ function statusNotice(s) {
 }
 function gate(message, info) {
   clearTimeout(waiting);
-  const err = h('p.err', { role: 'alert' }, message || ''), status = h('div', null, statusNotice(info)), doors = h('div.doors');
+  const err = h('p.err', { role: 'alert' }, info?.vpn ? '' : message || ''), status = h('div', { role: 'status' }, info?.vpn ? h('div.notice.hot', null, h('b', null, 'VPN detected. '), message) : statusNotice(info)), doors = h('div.doors');
   const showDoors = (s) => doors.replaceChildren(...[['Personnel menu', s && (s.lockdown || s.maintenance)], ['Operator menu', s && s.lockdown]].map(([n, shut]) => h('div' + (!s ? '' : shut ? '.shut' : '.free'), null, h('span', null, n), h('b', null, !s ? 'Checking' : shut ? 'Locked' : 'Open'))));
-  showDoors(info);
+  showDoors(info && 'lockdown' in info ? info : null);
   const clock = h('time.wide'), zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local time', offset = new Intl.DateTimeFormat('en-GB', { timeZoneName: 'shortOffset' }).formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value || '';
   const tick = () => { clock.textContent = new Date().toLocaleTimeString('en-GB'); if (!clock.closest('#root') && clock.dataset.on) clearInterval(timer); clock.dataset.on = 1; }, timer = setInterval(tick, 1000); tick();
-  const code = h('input.code', { type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: 64, placeholder: 'Enter your code', 'aria-label': 'Access code' });
+  const code = h('input.code', { type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: 64, placeholder: 'Enter your code', 'aria-label': 'Access code', oninput() { art.st.kick(1); } });
   const go = h('button.btn.go', { type: 'submit' }, 'Sign in'), art = spinner();
   const form = h('form', { onsubmit(ev) { ev.preventDefault(); attempt(); } },
     h('div.seg', { role: 'radiogroup', 'aria-label': 'Entrance' }, Object.entries(ROLE).map(([k, v]) => h('label', null, h('input', { type: 'radio', name: 'role', value: k, checked: k === role, onchange() { role = k; err.textContent = ''; code.focus(); } }), v))),
@@ -459,7 +590,7 @@ function gate(message, info) {
     if (!code.value.trim()) { err.textContent = 'Enter your access code.'; code.focus(); return; }
     go.disabled = true; go.textContent = 'Checking'; err.textContent = ''; art.st.busy = true;
     try {
-      const s = await api('signIn', { role, code: code.value, device: deviceId() });
+      const s = await api('signIn', { role, code: code.value, device: deviceId(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
       session = { token: s.token, role: s.role, name: s.name };
       store.set('sessionStorage', 'sci.session', JSON.stringify(session));
       art.st.busy = false; go.textContent = `Welcome, ${s.name}`;
@@ -471,7 +602,8 @@ function gate(message, info) {
       art.st.busy = false; go.disabled = false; go.textContent = 'Sign in';
       if (e.data?.pending) return hold(code.value);
       if (e.status === 423) { status.replaceChildren(statusNotice(e.data) || ''); showDoors(e.data); }
-      err.textContent = e.message;
+      if (e.data?.vpn) status.replaceChildren(h('div.notice.hot', null, h('b', null, 'VPN detected. '), e.message)); else err.textContent = e.message;
+      art.st.deny();
       if (e.status === 401) { code.select(); form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake'); }
     }
   }
@@ -485,7 +617,7 @@ function gate(message, info) {
     const check = async () => {
       if (!note.isConnected) return;
       try {
-        const s = await api('signIn', { role, code: value, device: deviceId() });
+        const s = await api('signIn', { role, code: value, device: deviceId(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
         if (!note.isConnected) return;
         session = { token: s.token, role: s.role, name: s.name };
         store.set('sessionStorage', 'sci.session', JSON.stringify(session)); tab = ''; enter();
@@ -493,12 +625,12 @@ function gate(message, info) {
     };
     waiting = setTimeout(check, 10000);
   }
-  $('#root').replaceChildren(h('div', { id: 'gate' }, h('i.beam.b1'), h('i.beam.b2'), h('i.beam.b3'), h('div.art', null, art),
+  $('#root').replaceChildren(h('div', { id: 'gate' }, h('div.art', null, art),
     h('main', null, h('h1', null, 'SC Intelligence'), h('p.dim', { style: 'margin-top:8px' }, 'Version ' + VERSION), doors, status, form,
       h('p.hint', { style: 'margin-top:4px' }, 'Every sign-in is recorded with its IP address, approximate location and device.'),
       h('div.local', null, clock, h('span.dim', null, `${zone.replaceAll('_', ' ')} ${offset}`)), h('p.by', null, 'Made by Puro')) ));
   if (matchMedia('(pointer:fine)').matches) code.focus();
-  if (!info) api('status').then((s) => { if (status.isConnected) { status.replaceChildren(statusNotice(s) || ''); showDoors(s); } }).catch((e) => { if (!err.textContent) err.textContent = e.message; });
+  if (!info || info.vpn) api('status').then((s) => { if (status.isConnected) { if (!info) status.replaceChildren(statusNotice(s) || ''); showDoors(s); } }).catch((e) => { if (!err.textContent) err.textContent = e.message; });
 }
 
 /* ── frame ── */
@@ -540,7 +672,8 @@ function render() {
   const a = document.activeElement, key = a?.dataset?.k, sel = key && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
   const navX = $('#nav')?.scrollLeft || 0;
   $('#side').replaceChildren(
-    h('div.who', null, emblem(me.level || me.clearance), h('div', null, h('b.wide', null, me.name), h('span.small.dim', null, me.role === 'personnel' ? `Clearance level ${me.clearance}` : me.role === 'operator' ? `Operator level ${me.level}` : 'Full access'))),
+    h('div.who', null, emblem(me.level || me.clearance), h('div', null, h('b.wide', null, me.name), h('span.small.dim', null, me.custom ? `${me.custom}, level ${me.level || me.clearance}` : me.role === 'personnel' && !me.boss ? `Clearance level ${me.clearance}` : me.boss ? 'Full access' : me.role === 'operator' ? `Operator level ${me.level}` : 'Full access'))),
+    me.boss && h('div.seg.views', { role: 'radiogroup', 'aria-label': 'Menu to show' }, Object.entries(VIEWS).map(([k, l]) => h('label', null, h('input', { type: 'radio', name: 'view', checked: k === me.role, 'data-k': 'view-' + k, onchange() { switchView(k); } }), l))),
     h('nav', { id: 'nav', 'aria-label': 'Menu' }, all.flatMap(([id, name, , n, group], i) => [me.role === 'executive' && group && group !== all[i - 1]?.[4] && h('span.navgroup', null, group), h('button', { type: 'button', 'aria-current': id === tab ? 'page' : null, 'data-k': 'nav-' + id, onclick() { tab = id; render(); scrollTo(0, 0); } }, name, n ? h('span.count', null, String(n)) : null)])),
     h('div.end', null, h('button.btn.sm', { type: 'button', onclick(e) { refreshAll(e.currentTarget); } }, 'Refresh'), h('button.btn.sm', { type: 'button', async onclick() { try { await api('signOut'); } catch { /* leaving anyway */ } leave('You are signed out.'); } }, 'Sign out'), h('span.small.dim', null, `Version ${VERSION}`), h('span.small.dim', null, 'Made by Puro')));
   $('#nav').scrollLeft = navX;
@@ -551,6 +684,10 @@ function render() {
   $('#view').replaceChildren(...view);
   if ($('.flow')) $('.flow').scrollTop = atEnd ? 1e6 : flowY;
   if (key) { const e = [...document.querySelectorAll('#app [data-k]')].find((n) => n.dataset.k === key); if (e) { e.focus({ preventScroll: true }); if (sel?.[0] != null) try { e.setSelectionRange(...sel); } catch { /* not a text box */ } } }
+}
+const VIEWS = { executive: 'Executive', operator: 'Operator', personnel: 'Personnel' };
+async function switchView(role) {
+  try { const s = await api('switchView', { role }); session.role = s.role; store.set('sessionStorage', 'sci.session', JSON.stringify(session)); tab = ''; for (const k in drafts) delete drafts[k]; Object.assign(logs, { key: '', rows: [], more: false }); opened.clear(); const ws = socket; socket = null; ws?.close(); data = null; enter(); } catch (e) { toast(e.message); }
 }
 const head = (title, text, ...actions) => h('div.head', null, h('div', null, h('h1', null, title), text && h('p', null, text)), actions.length ? h('div.row', null, actions) : null);
 const keep = (tag, k, props) => h(tag, { ...props, 'data-k': k, value: drafts[k] ?? props?.value ?? '', oninput(e) { drafts[k] = e.target.value; } });
@@ -572,14 +709,14 @@ const check = (name, label, hint, on, value) => h('label.check', null, h('input'
 const choose = (legend, name, opts, cur, hint, cls = '') => h('fieldset', null, h('legend', null, legend), h('div.seg' + cls, null, opts.map(([v, l]) => h('label', null, h('input', { type: 'radio', name, value: v, checked: String(v) === String(cur) }), l))), hint && h('p.hint', { style: 'margin-top:6px' }, hint));
 const levelPick = (cur, hint) => choose('Clearance level', 'clearance', [1, 2, 3, 4, 5].filter((n) => n <= data.me.powers.reach).map((n) => [n, String(n)]), cur, hint);
 const labelPick = (cur) => choose('Classification', 'label', LABELS.map((l) => [l, l]), cur || LABELS[0], 'A name shown on the file. It does not change who can open it.', '.words');
-const namePick = (cur, kind) => data.me.role === 'executive'
+const namePick = (cur, kind) => data.me.role !== 'executive' && !data.me.powers.undisclosed && cur !== false ? null : data.me.role === 'executive'
   ? choose('Posted by', 'disclose', [['yes', 'Executive'], ['no', 'Unknown operator']], cur === false ? 'no' : 'yes')
   : choose('Show who posted this', 'disclose', [['yes', data.me.name], ['no', 'Undisclosed']], cur === false ? 'no' : 'yes', `Undisclosed shows "Unknown operator" to everyone. Executives can still see it was you.`);
 const extras = (o) => [
   field('Extra notes', 'Optional. Anything else worth knowing.', h('textarea', { name: 'notes', rows: 3, maxlength: 3000, value: o?.notes || '' })),
   field('How to contact the person in charge', 'Optional. Everyone who can open this will see it, so leave your name out if you post undisclosed.', h('input', { name: 'contact', maxlength: 300, placeholder: 'Discord, radio channel, or Message executive admin', value: o?.contact || '' }))];
 const more = (o) => [o.notes && h('div', { style: 'margin-top:20px' }, h('h4', null, 'Extra notes'), h('p.pre', null, o.notes)), o.contact && h('div', { style: 'margin-top:20px' }, h('h4', null, 'Contact'), h('p.pre', null, o.contact))];
-const post = (f) => ({ notes: f.get('notes'), contact: f.get('contact'), clearance: Number(f.get('clearance')), label: f.get('label'), disclose: f.get('disclose') === 'yes' });
+const post = (f) => ({ notes: f.get('notes'), contact: f.get('contact'), clearance: Number(f.get('clearance')), label: f.get('label'), disclose: f.get('disclose') !== 'no' });
 
 /* ── missions ── */
 const MISSION_HINT = (n) => (n < 3 ? 'Level 1 and 2 missions are optional. People ask to join and you accept or decline.' : 'Level 3, 4 and 5 missions are required. Choose who must take part below.');
@@ -628,7 +765,7 @@ function answer(m) {
     h('div', null, h('button.btn.go', { type: 'button', async onclick(e) { if (await run(e.currentTarget, 'joinMission', { id: m.id, note: drafts[k] || '' }, done)) { delete drafts[k]; } } }, label)),
     h('p.hint', null, 'Your nickname, level and note go to the publisher and the executives.')];
   const leaveBtn = sure('Leave mission', 'Tap again to leave', (b) => run(b, 'leaveMission', { id: m.id }, 'You left the mission'));
-  if (m.joined === 'joined') return h('div.call.ok', null, h('b', null, 'You are taking part.'), !m.must && h('div', null, leaveBtn));
+  if (m.joined === 'joined') return h('div.call.ok', null, h('b', null, 'You are taking part.'), !m.must && (data.me.role !== 'personnel' || data.me.can.leave) && h('div', null, leaveBtn));
   if (m.must) return h('div.call', null, h('div', null, h('b', null, 'You are required to take part. '), `Missing it can cost you ${plural(m.demote, 'level')}.`), send('Join mission', 'You joined the mission'));
   if (m.joined === 'requested') return h('div.call.soft', null, h('b', null, 'Request sent. Waiting for an answer.'), h('div', null, sure('Withdraw request', 'Tap again to withdraw', (b) => run(b, 'leaveMission', { id: m.id }, 'Request withdrawn'))));
   if (m.joined === 'declined') return h('div.call.soft', null, 'Your request to join was declined.');
@@ -640,8 +777,8 @@ function roster(m) {
     m.roster.length ? h('div.list', null, [...m.roster].sort((a, b) => order[a.state] - order[b.state]).map((r) => h('div.item.row', null,
       h('div.grow', { style: 'min-width:200px' }, h('div.row', null, h('b', null, r.name), rank(r), h('span.state' + word[r.state][1], null, word[r.state][0])), r.note && h('p.pre', null, r.note),
         h('div.facts', null, h('span', null, when(r.at)), x && [r.place, r.ip, r.device].filter(Boolean).map((t) => h('span', null, t)))),
-      r.state !== 'joined' && h('button.btn.sm.go', { type: 'button', onclick(e) { run(e.currentTarget, 'decideJoin', { id: m.id, key: r.key, accept: true }, `${r.name} accepted`); } }, 'Accept'),
-      r.state === 'requested' && h('button.btn.sm', { type: 'button', onclick(e) { run(e.currentTarget, 'decideJoin', { id: m.id, key: r.key }, `${r.name} declined`); } }, 'Decline')))) : h('p.dim', null, 'Nobody has answered yet.'),
+      data.me.powers.decide && r.state !== 'joined' && h('button.btn.sm.go', { type: 'button', onclick(e) { run(e.currentTarget, 'decideJoin', { id: m.id, key: r.key, accept: true }, `${r.name} accepted`); } }, 'Accept'),
+      data.me.powers.decide && r.state === 'requested' && h('button.btn.sm', { type: 'button', onclick(e) { run(e.currentTarget, 'decideJoin', { id: m.id, key: r.key }, `${r.name} declined`); } }, 'Decline')))) : h('p.dim', null, 'Nobody has answered yet.'),
     m.missing.length ? [h('h4', { style: 'margin-top:22px' }, 'Required, but has not joined'), h('div.list', null, m.missing.map((r) => h('div.item.row', null, h('div.grow.row', null, h('b', null, r.name), rank(r)),
       r.demoted ? h('span.red.state', null, 'Demoted') : x && (r.level || r.clearance) > 1 ? sure(`Demote ${plural(m.demote, 'level')}`, 'Tap again to demote', (b) => run(b, 'demote', { id: m.id, key: r.key }, `${r.name} demoted`), '') : null)))] : null);
 }
@@ -661,7 +798,7 @@ function missions() {
         open && h('div.inside', null,
           h('div', null, h('h4', null, 'What you need to know'), h('p.pre', null, m.details), more(m), m.debrief && debriefView(m), me.role !== 'executive' && !m.own && answer(m), m.roster && roster(m),
             m.going && h('div.roster', null, h('h4', null, 'Taking part'), h('p', null, m.going.join(', ') || 'Nobody yet')),
-            can && m.editable && h('div.row', { style: 'margin-top:22px' }, h('button.btn.sm', { type: 'button', onclick() { missionForm(m); } }, 'Edit mission'), h('button.btn.sm' + (live(m) ? '.go' : ''), { type: 'button', onclick() { debriefForm(m); } }, m.debrief ? 'Edit debrief' : live(m) ? 'Complete and debrief' : 'Write debrief'), sure('Delete', 'Tap again to delete', (b) => run(b, 'deleteMission', { id: m.id }, 'Mission deleted')))),
+            can && m.editable && h('div.row', { style: 'margin-top:22px' }, h('button.btn.sm', { type: 'button', onclick() { missionForm(m); } }, 'Edit mission'), me.powers.debrief && h('button.btn.sm' + (live(m) ? '.go' : ''), { type: 'button', onclick() { debriefForm(m); } }, m.debrief ? 'Edit debrief' : live(m) ? 'Complete and debrief' : 'Write debrief'), sure('Delete', 'Tap again to delete', (b) => run(b, 'deleteMission', { id: m.id }, 'Mission deleted')))),
           h('dl', null, [['Mission level', `${m.level}, ${m.level >= 3 ? 'required' : 'optional'}`], m.level >= 3 && ['Must take part', [m.reqLevels.length && `Clearance ${m.reqLevels.join(', ')}`, m.reqOperators?.length && data.operatorNames.filter((o) => m.reqOperators.includes(o.id)).map((o) => o.name).join(', ')].filter(Boolean).join(', ') || 'Chosen operators'], m.level >= 3 && ['Demotion if missed', plural(m.demote, 'level')], m.when && ['When', m.when], m.place && ['Where', m.place],
             ['Posted by', m.realBy && m.realBy !== m.by ? `${m.realBy} (undisclosed)` : m.by], ['Last updated', when(m.updated)]].filter(Boolean).map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b))))));
     })) : h('div.empty', null, filter === 'past' ? 'No finished missions yet.' : can ? 'No current missions. Publish one and it appears here for everyone cleared to see it.' : 'No current missions for you. New ones appear here by themselves.'),
@@ -669,18 +806,36 @@ function missions() {
 }
 
 /* ── main chat ── */
+// Operators and executives are asked how to appear when they have been quiet for a while.
+const QUIET = 30 * 60000;
+const chatAs = () => { try { const c = JSON.parse(store.get('localStorage', 'sci.chatas') || 'null'); return c && c.who === data.me.name ? c : null; } catch { return null; } };
+const setChatAs = (show) => store.set('localStorage', 'sci.chatas', JSON.stringify({ show, at: Date.now(), who: data.me.name }));
+function askChatAs(then) {
+  const d = $('#dlg'), me = data.me, word = me.boss || me.role === 'executive' ? 'Executive' : 'Operator';
+  const pick = (show) => () => { setChatAs(show); d.close(); render(); then?.(); };
+  const option = (show, tag, title, text) => h('button.pickas', { type: 'button', onclick: pick(show) }, h('span.role.' + word.toLowerCase(), null, word), h('b', null, title), h('span.small.dim', null, text));
+  d.replaceChildren(h('form', { onsubmit(e) { e.preventDefault(); } }, h('h2', null, 'How should you appear in main chat?'),
+    option(true, word, me.chatName, 'Everyone sees your name.'), option(false, word, `Just ${word}`, word === 'Operator' ? 'Nobody sees your name except the executives.' : 'Nobody sees your name.'),
+    h('p.hint', null, 'You are asked again after 30 quiet minutes. You can change it any time next to the message box.'), h('div.end', null, h('button.btn.quiet', { type: 'button', onclick() { d.close(); } }, 'Cancel'))));
+  d.showModal();
+}
 function chat() {
-  const me = data.me, k = 'chat', send = async (ev) => {
-    ev.preventDefault(); const body = (drafts[k] || '').trim(); if (!body) return;
-    const b = ev.target.querySelector('button'); b.disabled = true;
-    try { await api('sendChat', { body }); delete drafts[k]; const box = $('[data-k="chat"]'); if (box) box.value = ''; if ($('.flow')) $('.flow').scrollTop = 1e6; await refresh(); } catch (e) { toast(e.message); }
-    b.disabled = false;
+  const me = data.me, k = 'chat', staff = me.role !== 'personnel' || me.boss, as = chatAs(), show = staff && (!me.canHide || !!as?.show);
+  const post = async () => {
+    const body = (drafts[k] || '').trim(); if (!body) return;
+    const b = $('#chatform button[type=submit]'); if (b) b.disabled = true;
+    try { await api('sendChat', { body, show: staff ? !me.canHide || !!chatAs()?.show : undefined }); if (staff && me.canHide) setChatAs(!!chatAs()?.show); delete drafts[k]; const box = $('[data-k="chat"]'); if (box) box.value = ''; if ($('.flow')) $('.flow').scrollTop = 1e6; await refresh(); } catch (e) { toast(e.message); }
+    if (b) b.disabled = false;
   };
-  return [head('Main chat', me.can.chatNames ? 'You can see who wrote each message. People at lower levels only see Anonymous.' : 'Your name is hidden here. Executives and some higher levels can still see who wrote a message.'),
+  const send = (ev) => { ev.preventDefault(); if (!(drafts[k] || '').trim()) return; const c = chatAs(); if (staff && me.canHide && (!c || Date.now() - c.at > QUIET)) askChatAs(post); else post(); };
+  const line = (c) => h(`div.msg.by-${c.role}` + (c.mine ? '.mine' : ''), null,
+    h('div.row.small', { style: 'gap:3px 9px;margin-bottom:4px' }, h('span.role.' + c.role, null, ROLE[c.role]), c.name && h('b', null, c.name), c.level && lvl(c.level), c.mine && h('span.dim', null, 'You'), c.hidden && h('span.dim', null, c.mine ? 'Name hidden' : 'Name hidden from others')),
+    h('div.pre', null, c.body), h('div.row', { style: 'gap:10px' }, h('small', null, when(c.at)), c.canDelete && sure('Delete', 'Tap again', (b) => run(b, 'deleteChat', { id: c.id }, 'Message deleted'), '.quiet')));
+  return [head('Main chat', me.role === 'personnel' && !me.boss ? 'Others see you as Personnel. Executives and some levels can also see your name.' : 'Personnel are green, operators yellow and executives red.'),
     h('div.chat.solo', null, h('div.talk', null,
-      h('div.flow', null, data.chat.length ? data.chat.map((c) => h('div.msg' + (c.mine ? '.mine' : ''), null, h('div.row.small', { style: 'gap:3px 10px;margin-bottom:3px' }, h('b', null, c.mine ? `${c.from} (you)` : c.from), c.role && (c.role === 'operator' ? h('span', null, 'Operator') : c.clearance && lvl(c.clearance))), h('div.pre', null, c.body),
-        h('div.row', { style: 'gap:10px' }, h('small', null, when(c.at)), c.canDelete && sure('Delete', 'Tap again', (b) => run(b, 'deleteChat', { id: c.id }, 'Message deleted'), '.quiet')))) : h('p.dim', null, 'Nobody has written anything yet.')),
-      me.can.chatWrite ? h('form', { onsubmit: send }, keep('textarea.grow', k, { rows: 1, maxlength: 1000, placeholder: 'Write to everyone', 'aria-label': 'Message', onkeydown: enterSends }), h('button.btn.go', { type: 'submit' }, 'Send')) : h('p.dim', { style: 'padding:14px 20px' }, 'Your clearance level can read this chat but not write in it.')))];
+      h('div.flow', null, data.chat.length ? data.chat.map(line) : h('p.dim', null, 'Nobody has written anything yet.')),
+      me.can.chatWrite ? [staff && h('div.row.small.as', null, h('span', null, 'Posting as '), h('span.role.' + (me.boss || me.role === 'executive' ? 'executive' : 'operator'), null, me.boss || me.role === 'executive' ? 'Executive' : 'Operator'), show ? h('b', null, me.chatName) : h('span.dim', null, as ? 'Name hidden' : 'You will be asked'), me.canHide && h('button.small.link', { type: 'button', onclick() { askChatAs(); } }, 'Change')),
+        h('form', { id: 'chatform', onsubmit: send }, keep('textarea.grow', k, { rows: 1, maxlength: 1000, placeholder: 'Write to everyone', 'aria-label': 'Message', onkeydown: enterSends }), h('button.btn.go', { type: 'submit' }, 'Send'))] : h('p.dim', { style: 'padding:14px 20px' }, 'Your level can read this chat but not write in it.')))];
 }
 const enterSends = (e) => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); e.target.form.requestSubmit(); } };
 
@@ -690,7 +845,7 @@ function announcementForm(a) {
     field('Title', null, h('input', { name: 'title', maxlength: 120, required: true, value: a?.title || '' })),
     field('Announcement', null, h('textarea', { name: 'body', rows: 6, maxlength: 4000, required: true, value: a?.body || '' })), extras(a),
     levelPick(a?.clearance || 1, 'Personnel at this level and above can see it.'), labelPick(a?.label), (!a || a.own) && namePick(a?.disclose),
-    check('pinned', 'Keep at the top', null, a?.pinned),
+    (data.me.powers.pin || a?.pinned) && check('pinned', 'Keep at the top', null, a?.pinned),
   ], async (f) => { await api('saveAnnouncement', { id: a?.id, title: f.get('title'), body: f.get('body'), pinned: f.has('pinned'), ...post(f) }); return a ? 'Announcement saved' : 'Announcement published'; }, a ? 'Save announcement' : 'Publish announcement');
 }
 // Unread answers for the person asking, unread questions for whoever posted it.
@@ -711,8 +866,8 @@ function questions(a) {
   return h('div', { style: 'margin-top:14px' }, h('div.row', null,
     mine && (a.acked ? h('span.green.state', null, 'Acknowledged') : h('button.btn.go.sm', { type: 'button', onclick(e) { run(e.currentTarget, 'ackAnnouncement', { id: a.id }, 'Acknowledged'); } }, 'Acknowledge')),
     mine ? (data.me.can.ask || a.asks.length) && toggle(id, open, a.asks.length ? 'Your private conversation' : 'Ask or tell them something', badge)
-      : [toggle(rid, showReads, `Read by ${a.readBy.length} of ${a.readBy.length + a.notRead.length}`), total ? toggle(id, open, `Private questions (${total})`, badge) : h('span.small.dim', null, 'No private questions')]),
-    showReads && !mine && h('div.asks', null, h('div', null, h('b.green', null, 'Read'), h('p', null, a.readBy.join(', ') || 'Nobody yet')), h('div', null, h('b.amber', null, 'Not read yet'), h('p', null, a.notRead.join(', ') || 'Everyone has read it'))),
+      : [a.readBy && toggle(rid, showReads, `Read by ${a.readBy.length} of ${a.readBy.length + a.notRead.length}`), total ? toggle(id, open, `Private questions (${total})`, badge) : h('span.small.dim', null, 'No private questions')]),
+    showReads && a.readBy && !mine && h('div.asks', null, h('div', null, h('b.green', null, 'Read'), h('p', null, a.readBy.join(', ') || 'Nobody yet')), h('div', null, h('b.amber', null, 'Not read yet'), h('p', null, a.notRead.join(', ') || 'Everyone has read it'))),
     open && h('div.asks', null, mine ? [h('p.hint', null, 'Only the person who posted this and the executives can see it.'), lines(a.asks), data.me.can.ask && box('a-' + a.id, 'Your question or message', 'askPublisher', { id: a.id })]
       : a.threads.map((t) => h('div.askthread', null, h('div.row', null, h('b', null, t.name), t.clearance && lvl(t.clearance)), lines(t.messages), !t.gone && box(`a-${a.id}-${t.uid}`, `Reply to ${t.name}`, 'answerAsk', { id: a.id, uid: t.uid })))));
 }
@@ -741,16 +896,18 @@ function accountForm(kind, u) {
   const op = kind === 'operator', code = h('input', { name: 'code', maxlength: 64, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', required: !u, placeholder: u ? 'Leave empty to keep the current code' : '' });
   openForm(u ? `Edit ${u.name}` : op ? 'Add operator' : 'Add personnel', [
     field('Nickname', 'Shown in logs and messages instead of the code.', h('input', { name: 'name', maxlength: 60, required: true, value: u?.name || '' })),
-    data.me.powers.addCodes && h('div', null, field(u ? 'New access code' : 'Access code', null, code), h('div.row', { style: 'margin-top:9px;justify-content:space-between' }, h('span.hint.grow', null, 'Save it somewhere. It cannot be shown again, only replaced.'), h('button.btn.sm', { type: 'button', onclick() { code.value = makeCode(); } }, 'Make one'))),
+    data.me.powers.addCodes && h('div', null, field(u ? 'New access code' : 'Access code', null, code), h('div.row', { style: 'margin-top:9px;justify-content:space-between' }, h('span.hint.grow', null, data.me.role === 'executive' ? 'You can look it up later in Device bindings. Nobody else can.' : 'Save it now. Only executives can see it later.'), h('button.btn.sm', { type: 'button', onclick() { code.value = makeCode(); } }, 'Make one'))),
     data.me.powers.addCodes && h('div', null, field('Duress code', u?.hasDuress ? 'One is set. Type a new one to replace it.' : 'Optional. If someone forces them to sign in, they type this instead. It looks normal, but shows only level 1, locks their real code and alerts you.', h('input', { name: 'duress', maxlength: 64, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' })), u?.hasDuress && check('noDuress', 'Remove the duress code')),
     op ? choose('Operator level', 'level', [1, 2, 3, 4, 5].map((n) => [n, String(n)]), u?.level || 1, 'What each level can do is set on the Permissions page.')
-      : levelPick(u?.clearance || 1, 'They see missions and announcements at this level and below.'),
-    op && h('details', { open: !!u?.extra?.length }, h('summary', null, 'Extra permissions for this operator'), h('p.hint', null, 'Switched on here, they can do it whatever their level is.'), Object.entries(POWERS).filter(([p]) => !['reach', 'missionMax', 'idle'].includes(p)).map(([p, [l, t]]) => check('extra', l, t, u?.extra?.includes(p), p))),
+      : data.me.powers.setClearance && levelPick(u?.clearance || 1, 'They see missions and announcements at this level and below.'),
+    data.levels?.some((l) => l.role === kind) && field('Custom level', 'Replaces the number above with the custom level and its permissions.', h('select', { name: 'custom' }, h('option', { value: '' }, 'None, use the number above'), data.levels.filter((l) => l.role === kind).map((l) => h('option', { value: l.id, selected: u?.custom === l.id }, `${l.name} (ranks as level ${l.rank})`)))),
+    op && h('details', { open: !!u?.extra?.length }, h('summary', null, 'Extra permissions for this operator'), h('p.hint', null, 'Switched on here, they can do it whatever their level is.'), Object.entries(POWERS).filter(([p]) => !NUMBERS.includes(p)).map(([p, [l, t]]) => check('extra', l, t, u?.extra?.includes(p), p))),
     h('div', null, data.me.role === 'executive' && check('bind', 'Lock the code to one device', 'You approve the first device they use. Any other device locks the code until you unlock it.', u ? u.bind : true),
-      u && check('disabled', 'Disable access', 'Signs them out and blocks the code until this is turned off.', u.disabled)),
+      data.me.role === 'executive' && check('allowVpn', 'Let them in with a VPN', 'For someone who is blocked by mistake, for example while travelling.', u?.allowVpn),
+      u && (data.me.powers.disable ? check : (n, l, t, on) => on && h('input', { type: 'hidden', name: n, value: 'on' }))('disabled', 'Disable access', 'Signs them out and blocks the code until this is turned off.', u.disabled)),
   ], async (f) => {
-    await api(op ? 'saveOperator' : 'savePersonnel', { id: u?.id, name: f.get('name'), code: f.get('code') || '', duress: f.get('duress') || '', noDuress: f.has('noDuress'), bind: f.has('bind'), disabled: f.has('disabled'),
-      ...(op ? { level: Number(f.get('level')), extra: f.getAll('extra') } : { clearance: Number(f.get('clearance')) }) });
+    await api(op ? 'saveOperator' : 'savePersonnel', { id: u?.id, name: f.get('name'), code: f.get('code') || '', duress: f.get('duress') || '', noDuress: f.has('noDuress'), custom: f.has('custom') ? f.get('custom') : undefined, allowVpn: f.has('allowVpn'), bind: f.has('bind'), disabled: f.has('disabled'),
+      ...(op ? { level: Number(f.get('level')), extra: f.getAll('extra') } : { clearance: Number(f.get('clearance')) || u?.clearance || 1 }) });
     return u ? `${f.get('name')} saved` : `${f.get('name')} added`;
   }, u ? 'Save changes' : op ? 'Add operator' : 'Add personnel');
 }
@@ -766,7 +923,7 @@ function accounts(kind) {
   return [
     head(op ? 'Operators' : 'Personnel', op ? 'Add the codes operators sign in with, and give each one a level.' : 'Everyone with an access code, and the clearance each one has.', data.me.powers.addCodes && h('button.btn.go', { type: 'button', onclick() { accountForm(kind); } }, op ? 'Add operator' : 'Add personnel')),
     h('section', null, list.length ? h('div.list', null, list.map((u) => { const dev = u.devices.find((d) => d.ok); return h('div.item.row', null,
-      h('div.grow', { style: 'min-width:230px' }, h('div.row', null, h('span.title', null, u.name), lvl(op ? u.level : u.clearance), u.disabled && h('span.red.state', null, 'Disabled'), u.locked && h('span.red.state', null, 'Locked')),
+      h('div.grow', { style: 'min-width:230px' }, h('div.row', null, h('span.title', null, u.name), tagOf(u, op ? u.level : u.clearance), u.disabled && h('span.red.state', null, 'Disabled'), u.locked && h('span.red.state', null, 'Locked')),
         h('div.facts', null, h('span', null, u.lastSeen ? `Last signed in ${when(u.lastSeen)}` : 'Never signed in'), h('span', null, !u.bind ? 'Any device allowed' : dev ? `Bound to ${dev.name}` : 'No device yet'), op && u.extra?.length ? h('span', null, `Also allowed: ${u.extra.map((p) => POWERS[p][0].toLowerCase()).join(', ')}`) : null)),
       x && h('button.btn.sm.quiet', { type: 'button', onclick() { tab = 'bindings'; render(); scrollTo(0, 0); } }, 'Device'),
       x && sure('Remove', 'Tap again to remove', (b) => run(b, op ? 'deleteOperator' : 'deletePersonnel', { id: u.id }, `${u.name} removed`)),
@@ -776,11 +933,12 @@ function accounts(kind) {
 }
 
 /* ── device bindings ── */
+const codeTag = (u) => (u.code ? h('span.codetag', null, u.code) : h('span.small.dim', null, 'Code not saved, set a new one to see it'));
 function bindings() {
   const all = [...data.personnel.map((u) => ['personnel', u]), ...data.operators.map((u) => ['operator', u])], where = (d) => `${d.place || 'Unknown location'}, ${d.ip}`;
   const locked = all.filter(([, u]) => u.locked), wait = all.filter(([, u]) => !u.devices.some((d) => d.ok)).flatMap(([k, u]) => u.devices.map((d) => [k, u, d]));
   const unlock = (k, u, newDevice) => (b) => run(b, 'unlock', { role: k, id: u.id, newDevice }, `${u.name} unlocked`);
-  const who = (k, u) => h('div.row', { style: 'gap:2px 12px' }, h('b', null, u.name), h('span.small.dim', null, ROLE[k]), lvl(k === 'operator' ? u.level : u.clearance));
+  const who = (k, u) => h('div.row', { style: 'gap:2px 12px' }, h('b', null, u.name), h('span.small.dim', null, ROLE[k]), tagOf(u, k === 'operator' ? u.level : u.clearance), codeTag(u));
   return [head('Device bindings', 'Each code works on one device only. You approve the first one; any other device locks the code until you unlock it.'),
     locked.length ? h('section', null, h('h2', null, 'Locked'), h('div.stack', null, locked.map(([k, u]) => h('div.notice.hot.row', null,
       h('div.grow', { style: 'min-width:230px' }, who(k, u), h('div', null, u.locked.duress ? 'Used their duress code and may be in trouble' : 'Code used on another device'), h('div.small', null, `${u.locked.device}, ${where(u.locked)}, ${when(u.locked.at)}`)),
@@ -826,24 +984,37 @@ function showPopup() {
 
 /* ── permissions ── */
 const idleOptions = (cur) => [[0, 'Never'], [2, '2 min'], [5, '5 min'], [10, '10 min'], [15, '15 min'], [30, '30 min'], [60, '1 hour'], [120, '2 hours']].map(([v, l]) => h('option', { value: v, selected: v === cur }, l));
-function table(kind, title, text, rows, cur) {
-  const k = 'perm-' + kind, edit = drafts[k] || cur, dirty = JSON.stringify(edit) !== JSON.stringify(cur);
-  const set = (p, i, v) => { const next = structuredClone(edit); next[p][i] = v; drafts[k] = next; render(); };
-  return h('section', null, h('h2', { style: 'margin-bottom:5px' }, title), h('p.dim', { style: 'margin-bottom:14px;max-width:64ch' }, text),
-    h('div.grid', null, h('table', null, h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'What they can do'), [1, 2, 3, 4, 5].map((n) => h('th', { scope: 'col' }, `Level ${n}`)))),
-      h('tbody', null, Object.entries(rows).map(([p, [name, why]]) => h('tr', null, h('th', { scope: 'row' }, name, why && h('small', null, why)), edit[p].map((v, i) => h('td', null, p === 'idle' ? h('select', { 'data-k': `${k}-${p}-${i}`, 'aria-label': `${name}, level ${i + 1}`, style: 'width:84px', onchange(e) { set(p, i, Number(e.target.value)); } }, idleOptions(v))
-        : ['reach', 'missionMax'].includes(p)
-        ? h('select', { 'data-k': `${k}-${p}-${i}`, 'aria-label': `${name}, level ${i + 1}`, onchange(e) { set(p, i, Number(e.target.value)); } }, [1, 2, 3, 4, 5].map((n) => h('option', { value: n, selected: n === v }, String(n))))
-        : h('input', { type: 'checkbox', 'data-k': `${k}-${p}-${i}`, 'aria-label': `${name}, level ${i + 1}`, checked: !!v, onchange(e) { set(p, i, e.target.checked ? 1 : 0); } })))))))),
-    h('div.row', { style: 'margin-top:14px' }, h('button.btn.go', { type: 'button', disabled: !dirty, async onclick(e) { const sent = drafts[k]; if (await run(e.currentTarget, 'setPerms', { table: kind, rows: sent }, 'Permissions saved')) { if (drafts[k] === sent) delete drafts[k]; render(); } } }, 'Save permissions'),
-      dirty && h('button.btn.quiet', { type: 'button', onclick() { delete drafts[k]; render(); } }, 'Undo changes'), dirty && h('span.amber.state', null, 'Not saved yet')));
+let permTab = 'perms', permLevel = 1, permAll = false, permCustom = null;
+const tagOf = (u, n) => (u.customName ? [h('span.stamp.l1', null, u.customName), lvl(n)] : lvl(n));
+function levelForm(role, l) {
+  openForm(l ? `Edit ${l.name}` : `New ${role === 'operator' ? 'operator' : 'personnel'} level`, [
+    field('Name', 'For example Medic, Trainer or Night shift.', h('input', { name: 'name', maxlength: 30, required: true, value: l?.name || '' })),
+    choose('Ranks as level', 'rank', [1, 2, 3, 4, 5].map((n) => [n, String(n)]), l?.rank || 1, role === 'operator' ? 'How high they stand. What they can do and see is set by the switches.' : 'The clearance these people have for missions and announcements.'),
+    !l && h('p.hint', null, 'It starts with the same permissions as that normal level. You change them on the next screen.'),
+  ], async (f) => { const x = await api('saveLevel', { id: l?.id, role, name: f.get('name'), rank: Number(f.get('rank')) }); permCustom = x.id; permAll = false; return l ? 'Level saved' : 'Level added. Now set what it can do'; }, l ? 'Save level' : 'Add level');
 }
-let permTab = 'perms';
 function permissions() {
-  const pick = h('div.seg', { style: 'max-width:380px;margin-bottom:20px' }, [['perms', 'Personnel'], ['powers', 'Operators']].map(([k, l]) => h('label', null, h('input', { type: 'radio', name: 'pt', checked: permTab === k, 'data-k': 'pt-' + k, onchange() { permTab = k; render(); } }), l)));
-  return [head('What each level can do', 'Tick what a level is allowed to do, then save. It applies straight away.'), pick,
-    permTab === 'perms' ? table('perms', 'Personnel', 'Levels 1 to 5 are the clearance you give personnel.', PERMS, data.perms)
-      : table('powers', 'Operators', 'All operators can message you, join missions and use the main chat. Approving devices, unlocking codes, demoting and lockdown always stay with you.', POWERS, data.powers)];
+  const op = permTab === 'powers', role = op ? 'operator' : 'personnel', groups = op ? POWER_GROUPS : PERM_GROUPS, mine = data.levels.filter((l) => l.role === role), custom = !permAll && mine.find((l) => l.id === permCustom);
+  // A custom level is edited with the same switches, as a table that is one level wide.
+  const cur = custom ? Object.fromEntries(Object.entries(custom.rows).map(([p, v]) => [p, [v]])) : op ? data.powers : data.perms, k = 'perm-' + (custom ? custom.id : permTab), edit = drafts[k] || cur, dirty = JSON.stringify(edit) !== JSON.stringify(cur);
+  const set = (p, i, v) => { const next = structuredClone(edit); next[p][i] = v; drafts[k] = next; render(); };
+  const control = (p, i) => { const id = `${k}-${p}-${i}`, label = `${Object.values(groups).find((g) => g[p])[p][0]}, level ${i + 1}`;
+    return p === 'idle' ? h('select', { 'data-k': id, 'aria-label': label, style: 'width:88px', onchange(e) { set(p, i, Number(e.target.value)); } }, idleOptions(edit[p][i]))
+      : NUMBERS.includes(p) ? h('select', { 'data-k': id, 'aria-label': label, style: 'width:88px', onchange(e) { set(p, i, Number(e.target.value)); } }, [1, 2, 3, 4, 5].map((n) => h('option', { value: n, selected: n === edit[p][i] }, String(n))))
+        : h('input', { type: 'checkbox', 'data-k': id, 'aria-label': label, checked: !!edit[p][i], onchange(e) { set(p, i, e.target.checked ? 1 : 0); } }); };
+  const seg = (name, opts, val, pick, width) => h('div.seg.levels', { style: `max-width:${width}px` }, opts.map(([v, l]) => h('label', null, h('input', { type: 'radio', name, checked: v === val, 'data-k': name + '-' + v, onchange() { pick(v); render(); } }), l)));
+  const all = Object.values(groups).flatMap((g) => Object.keys(g)).filter((p) => !NUMBERS.includes(p)), i = custom ? 0 : permLevel - 1;
+  const folk = op ? data.operators : data.personnel, people = custom ? folk.filter((u) => u.custom === custom.id) : folk.filter((u) => !u.custom && (op ? u.level : u.clearance) === permLevel);
+  return [head('What each level can do', 'Choose a level, switch things on or off, then save. It applies straight away.'),
+    h('div.stack', { style: 'gap:10px;margin-bottom:22px' }, seg('pt', [['perms', 'Personnel'], ['powers', 'Operators']], permTab, (v) => { permTab = v; permCustom = null; }, 380), seg('pv', [[1, 'Level 1'], [2, 'Level 2'], [3, 'Level 3'], [4, 'Level 4'], [5, 'Level 5'], [0, 'Compare']], custom ? null : permAll ? 0 : permLevel, (v) => { permAll = v === 0; permCustom = null; if (v) permLevel = v; }, 620),
+      h('div.row', { style: 'gap:8px' }, h('span.small.dim', null, mine.length ? 'Custom levels' : 'No custom levels yet'), mine.map((l) => h('button.btn.sm' + (custom && custom.id === l.id ? '.on' : ''), { type: 'button', 'aria-pressed': String(!!custom && custom.id === l.id), 'data-k': 'cl-' + l.id, onclick() { permCustom = l.id; permAll = false; render(); } }, l.name)), h('button.btn.sm', { type: 'button', onclick() { levelForm(role); } }, 'Add custom level'))),
+    permAll ? h('div.grid', null, h('table', null, h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'What they can do'), [1, 2, 3, 4, 5].map((n) => h('th', { scope: 'col' }, `Level ${n}`)))),
+      h('tbody', null, Object.entries(groups).map(([g, rows]) => [h('tr.grp', null, h('th', { colspan: 6, scope: 'colgroup' }, g)), Object.entries(rows).map(([p, [name]]) => h('tr', null, h('th', { scope: 'row' }, name), edit[p].map((v, n) => h('td', null, control(p, n)))))]))))
+      : [h('div.panel.row', { style: 'margin-bottom:22px;justify-content:space-between' }, h('div', null, h('b', null, custom ? custom.name : `${op ? 'Operator' : 'Personnel'} level ${permLevel}`), custom && h('div.small', null, `Ranks as level ${custom.rank}`), h('div.small.dim', null, `${all.filter((p) => edit[p][i]).length} of ${all.length} things allowed`)), h('span.small', null, people.length ? `${people.map((u) => u.name).join(', ')} ${people.length === 1 ? 'has' : 'have'} this level` : 'Nobody has this level yet'), custom && h('div.row', null, h('button.btn.sm', { type: 'button', onclick() { levelForm(role, custom); } }, 'Name and rank'), sure('Delete level', 'Tap again. People go back to the normal level', async (b) => { if (await run(b, 'deleteLevel', { id: custom.id }, 'Level deleted')) { permCustom = null; render(); } }))),
+        Object.entries(groups).map(([g, rows]) => h('section', { style: 'margin-top:26px' }, h('h2', null, g), h('div.list', null, Object.entries(rows).map(([p, [name, why]]) => h('label.permrow', null, h('span.grow', null, h('b' + (NUMBERS.includes(p) || edit[p][i] ? '' : '.dim'), null, name), h('small', null, why)), control(p, i))))))],
+    h('div.savebar' + (dirty ? '.on' : ''), null, h('button.btn.go', { type: 'button', disabled: !dirty, async onclick(e) { const sent = drafts[k]; if (await run(e.currentTarget, custom ? 'saveLevel' : 'setPerms', custom ? { id: custom.id, rows: Object.fromEntries(Object.entries(sent).map(([p, v]) => [p, v[0]])) } : { table: permTab, rows: sent }, 'Permissions saved')) { if (drafts[k] === sent) delete drafts[k]; render(); } } }, 'Save permissions'),
+      dirty && h('button.btn.quiet', { type: 'button', onclick() { delete drafts[k]; render(); } }, 'Undo changes'), dirty && h('span.amber.state', null, 'Not saved yet')),
+    op && h('p.dim.small', { style: 'max-width:64ch;margin-top:14px' }, 'To allow something for one operator only, open Operators, choose Edit, then Extra permissions. Approving devices, unlocking codes, demoting, broadcasts, blocking networks and lockdown always stay with you.')];
 }
 
 /* ── messages ── */
@@ -885,7 +1056,7 @@ function result(e) {
   if (e.kind !== 'signin') return [e.action, e.detail && h('small.pre', null, e.detail)];
   if (e.result === 'duress code') return h('b.red', null, 'Signed in with a duress code');
   const tone = e.result === 'granted' ? '.green' : e.result === 'waiting for approval' ? '.amber' : '.red';
-  return [h('span.state' + tone, null, e.result === 'granted' ? 'Signed in' : `Sign-in refused: ${e.result}`), e.newDevice && e.result === 'granted' && h('small', null, 'First time on this device')];
+  return [h('span.state' + tone, null, e.result === 'granted' ? 'Signed in' : `Sign-in refused: ${e.result}`), e.why && h('small', null, e.why[0].toUpperCase() + e.why.slice(1)), e.newDevice && e.result === 'granted' && h('small', null, 'First time on this device')];
 }
 function logView(kind) {
   const x = data.me.role === 'executive', signin = tab === 'signins', key = kind + (signin ? logRole : ''), ready = logs.key === key;
@@ -936,9 +1107,18 @@ function alertForm(a) {
   const list = h('div', { hidden: !a?.people.length, style: 'max-height:230px;overflow-y:auto;margin-top:8px' }, people.map(([id, n, r]) => check('person', n, r, a?.people.includes(id), id)), !people.length && h('p.hint', null, 'Add operators or personnel first.'));
   const scope = choose('Who to watch', 'scope', [['all', 'Everyone'], ['some', 'Chosen people']], a?.people.length ? 'some' : 'all');
   scope.addEventListener('change', (e) => { list.hidden = e.target.value !== 'some'; });
+  const count = h('span.small.dim'), tally = () => {
+    const f = $('#dlg'); count.textContent = `${f.querySelectorAll('[name=action]:checked').length} selected`;
+    for (const d of f.querySelectorAll('.agroup')) $('[data-n]', d).textContent = `${d.querySelectorAll(':checked').length} of ${d.querySelectorAll('input').length}`;
+  };
+  const flip = (box) => { const all = [...box.querySelectorAll('[name=action]')], on = all.some((i) => !i.checked); all.forEach((i) => { i.checked = on; }); tally(); };
+  setTimeout(() => { tally(); $('#dlg form').addEventListener('change', tally); });
   openForm(a ? 'Edit email alert' : 'New email alert', [
     field('Send to', null, h('input', { name: 'email', type: 'email', maxlength: 200, required: true, placeholder: 'you@example.com', value: a?.email || '' })),
-    h('fieldset', null, h('div.row', { style: 'justify-content:space-between' }, h('legend', null, 'Email me when'), h('button.btn.sm', { type: 'button', onclick(e) { const all = [...e.currentTarget.closest('fieldset').querySelectorAll('input')], on = all.some((i) => !i.checked); all.forEach((i) => { i.checked = on; }); } }, 'Select all or none')), Object.entries(data.alertTypes).map(([k, l]) => check('action', l, k === 'refused' ? 'Wrong codes, disabled codes and blocked networks. One email per network every 15 minutes.' : null, a?.actions.includes(k), k))),
+    h('fieldset', null, h('div.row', { style: 'justify-content:space-between;margin-bottom:8px' }, h('legend', { style: 'margin:0' }, 'Email me when'), h('div.row', { style: 'gap:6px' }, count, h('button.btn.sm', { type: 'button', onclick(e) { flip(e.currentTarget.closest('fieldset')); } }, 'All or none'))),
+      Object.entries(data.alertGroups).map(([g, rows]) => { const keys = Object.keys(rows), on = keys.filter((x) => a?.actions.includes(x)).length;
+        return h('details.agroup', { open: !a ? g === 'Emergencies' : on > 0 }, h('summary', null, h('span.grow', null, g), h('span.small.dim', { 'data-n': '' }, `${on} of ${keys.length}`), h('button.btn.sm.quiet', { type: 'button', onclick(e) { e.preventDefault(); flip(e.currentTarget.closest('details')); } }, 'All')),
+          keys.map((x) => check('action', rows[x], x === 'wrong_code' ? 'One email per network every 15 minutes.' : x.startsWith('chat_') && x !== 'chat_delete' ? 'One email per message. This can use up your EmailJS limit quickly.' : null, a?.actions.includes(x), x))); })),
     h('div', null, scope, list, h('p.hint', { style: 'margin-top:6px' }, 'With chosen people, you only get emails about what those people do. Every email includes who, when, IP address, location and device.')),
     a && check('paused', 'Pause this alert', null, a.paused),
   ], async (f) => { const some = f.get('scope') === 'some'; await api('saveAlert', { id: a?.id, email: f.get('email'), actions: f.getAll('action'), only: some, people: some ? f.getAll('person') : [], paused: f.has('paused') }); return 'Email alert saved'; }, 'Save alert');
@@ -948,7 +1128,7 @@ function alerts() {
   return [head('Email alerts', 'Choose which actions get emailed to you, and whose.', h('button.btn.go', { type: 'button', onclick() { alertForm(); } }, 'New email alert')),
     data.alerts.length ? h('div.list', null, data.alerts.map((a) => h('div.item.row', null,
       h('div.grow', { style: 'min-width:240px' }, h('div.row', null, h('span.title', null, a.email), a.paused && h('span.amber.state', null, 'Paused')),
-        h('p.small', { style: 'margin-top:4px' }, a.actions.map((k) => data.alertTypes[k]).join(', ')),
+        h('p.small', { style: 'margin-top:4px' }, Object.entries(data.alertGroups).map(([g, rows]) => { const on = Object.keys(rows).filter((k) => a.actions.includes(k)); return on.length ? (on.length === Object.keys(rows).length ? `${g}: everything` : `${g}: ${on.map((k) => rows[k].toLowerCase()).join(', ')}`) : null; }).filter(Boolean).map((t) => h('span', { style: 'display:block' }, t))),
         h('div.facts', null, h('span', null, a.people.length ? `Only ${a.people.map((p) => names[p] || 'a removed account').join(', ')}` : 'Everyone'), a.last && h('span' + (a.last.result === 'Sent' ? '' : '.red'), null, `${a.last.result}, ${when(a.last.at)}`))),
       sure('Delete', 'Tap again to delete', (b) => run(b, 'deleteAlert', { id: a.id }, 'Email alert deleted')),
       h('button.btn.sm', { type: 'button', async onclick(e) { const r = await run(e.currentTarget, 'testAlert', { id: a.id }); if (r) toast(r.result === 'Sent' ? 'Test email sent' : r.result); } }, 'Send test'),
@@ -963,22 +1143,68 @@ function closer(key, title, text, startLabel, endLabel, action) {
       : [field('Reason', 'Shown on the entrance page.', keep('input', kr, { maxlength: 300 })), field('How long', null, dur),
         h('div', null, sure(startLabel, `Tap again to ${startLabel.toLowerCase()}`, async (b) => { if (await run(b, action, { on: true, reason: drafts[kr] || '', minutes: Number(drafts[km] || 0) }, `${title} started`)) { delete drafts[kr]; delete drafts[km]; render(); } }, '.go'))]);
 }
+// ── backup files, optionally locked with a password (the password never leaves this device)
+const b64 = { to: (u) => { let t = ''; for (let i = 0; i < u.length; i += 32768) t += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(t); }, from: (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0)) };
+async function fileKey(password, salt) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600000 }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+function backupForm() {
+  openForm('Download backup', [h('p.dim', null, 'With a password, the file is useless to anyone who finds it. There is no way to open it if you forget the password.'),
+    field('Password for the file', 'Recommended. Leave it empty to save without one.', h('input', { name: 'pw', type: 'password', autocomplete: 'new-password', maxlength: 200 })), field('Same password again', null, h('input', { name: 'pw2', type: 'password', autocomplete: 'new-password', maxlength: 200 }))],
+  async (f) => {
+    const pw = f.get('pw'); if (pw !== f.get('pw2')) throw new Error('The two passwords are different.');
+    let out = JSON.stringify(await api('backup'));
+    if (pw) { const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)); out = JSON.stringify({ format: 'sc-intelligence-locked', salt: b64.to(salt), iv: b64.to(iv), data: b64.to(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await fileKey(pw, salt), new TextEncoder().encode(out)))) }); }
+    const d = new Date(), a = h('a', { href: URL.createObjectURL(new Blob([out], { type: 'application/json' })), download: `sc-intelligence-backup-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json` });
+    document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 20000);
+    return 'Backup downloaded';
+  }, 'Download');
+}
+function restoreForm() {
+  openForm('Restore from file', [h('div.notice.hot', null, h('b', null, 'This replaces everything that is here now. '), 'Anything added since the backup was made is lost, and everyone is signed out, including you. If you changed the executive code inside the site, the one from the backup applies again.'),
+    field('Backup file', null, h('input', { name: 'file', type: 'file', accept: '.json,application/json', required: true })), field('Password', 'Only if you set one for this file.', h('input', { name: 'pw', type: 'password', autocomplete: 'off', maxlength: 200 })), check('sure', 'I understand that this replaces everything')],
+  async (f) => {
+    if (!f.has('sure')) throw new Error('Tick the box to confirm.');
+    let d; try { d = JSON.parse(await f.get('file').text()); } catch { throw new Error('That file is not an SC Intelligence backup.'); }
+    if (d.format === 'sc-intelligence-locked') {
+      if (!f.get('pw')) throw new Error('This file is locked. Enter its password.');
+      try { d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64.from(d.iv) }, await fileKey(f.get('pw'), b64.from(d.salt)), b64.from(d.data)))); } catch { throw new Error('That password does not open this file.'); }
+    }
+    await api('restore', { data: d }); setTimeout(() => leave('The backup was restored. Sign in again.'), 600);
+    return 'Backup restored';
+  }, 'Replace everything');
+}
 function system() {
   const x = data.me.role === 'executive';
   const maint = closer('maintenance', 'Maintenance', 'Closes the site to personnel. Operators and executives can keep working.', 'Start maintenance', 'End maintenance', 'setMaintenance');
   if (!x) return [head('Maintenance'), h('div', { style: 'max-width:520px' }, maint)];
   return [head('Lockdown and security'),
     h('div.cols', null, closer('lockdown', 'Lockdown', 'Shuts out every operator and everyone in personnel at once. Only executives stay in.', 'Lock everything down', 'End lockdown', 'setLockdown'), maint),
-    h('section', null, h('h2', null, 'Executive code'), h('div.panel.stack', { style: 'max-width:540px' },
+    h('section', { style: 'margin-top:40px' }, h('h2', null, 'Executive code'), h('div.panel.stack', { style: 'max-width:540px' },
       h('p.dim', null, data.customCode ? 'You have replaced the code the site was set up with.' : 'You are using the code the site was set up with.'),
       h('form.row', { async onsubmit(ev) { ev.preventDefault(); const i = ev.target.code; if (await run(ev.target.querySelector('button'), 'setExecCode', { code: i.value }, 'Executive code changed')) { delete drafts.exec; render(); } } },
         h('div.grow', { style: 'min-width:200px' }, keep('input', 'exec', { name: 'code', type: 'password', autocomplete: 'new-password', maxlength: 64, required: true, placeholder: 'New executive code', 'aria-label': 'New executive code' })), h('button.btn', { type: 'submit' }, 'Change code')),
       h('p.hint', null, 'Changing it signs out every other executive session.'),
+      h('form.row', { async onsubmit(ev) { ev.preventDefault(); if (await run(ev.target.querySelector('button'), 'setExecName', { name: ev.target.elements.name.value }, 'Name saved')) { delete drafts.xname; render(); } } }, h('div.grow', { style: 'min-width:200px' }, field('Your name in main chat', null, keep('input', 'xname', { name: 'name', maxlength: 60, required: true, value: data.me.chatName }))), h('button.btn', { type: 'submit', style: 'align-self:end' }, 'Save name')),
       field('Sign me out when idle', 'Times for personnel and operators are on the What each level can do page.', h('select', { 'data-k': 'xidle', onchange(e) { run(e.target, 'setExecIdle', { minutes: Number(e.target.value) }, 'Saved'); } }, idleOptions(data.me.idle))))),
-    h('section', null, h('h2', null, 'Blocked networks'), h('div.panel.stack', { style: 'max-width:540px' },
-      h('form.row', { async onsubmit(ev) { ev.preventDefault(); if (await run(ev.target.querySelector('button'), 'banIp', { ip: ev.target.ip.value }, 'Network blocked')) { delete drafts.ban; render(); } } },
-        h('div.grow', { style: 'min-width:200px' }, keep('input', 'ban', { name: 'ip', maxlength: 60, required: true, placeholder: 'IP address', 'aria-label': 'IP address to block' })), h('button.btn', { type: 'submit' }, 'Block')),
-      data.bans.length ? h('div.list', null, data.bans.map((b) => h('div.item.row', null, h('div.grow', null, h('b', null, b.ip), h('div.small.dim', null, `Blocked ${when(b.at)}`)), h('button.btn.sm', { type: 'button', onclick(e) { run(e.currentTarget, 'unbanIp', { id: b.id }, 'Network unblocked'); } }, 'Unblock')))) : h('p.dim', null, 'No networks are blocked.')))];
+    h('section', null, h('h2', null, 'VPN blocking'), h('div.panel', { style: 'max-width:640px' },
+      h('p.dim', { style: 'margin-bottom:8px' }, 'Two checks: the time zone on their device must belong to the country they connect from, and their provider must not be a known VPN. If either fails, they are told to turn the VPN off. Your own code is never stopped.'),
+      [['personnel', 'Block VPNs for personnel'], ['operator', 'Block VPNs for operators']].map(([k, l]) => h('label.check', null, h('input', { type: 'checkbox', 'data-k': 'vpn-' + k, checked: !!data.vpnBlock[k], onchange(e) { run(e.target, 'setVpnBlock', { ...data.vpnBlock, [k]: e.target.checked ? 1 : 0 }, 'Saved'); } }), h('span', null, l))),
+      h('p.hint', { style: 'margin-top:6px' }, 'A VPN inside their own country can still slip through if its provider is not known. To let one person through, edit them and choose Let them in with a VPN.'))),
+    h('section', null, h('h2', null, 'Backup'), h('div.panel.stack', { style: 'max-width:640px' },
+      h('p.dim', null, 'Saves everything to one file: people, codes, bindings, levels, posts, messages, chat, settings and the executive log. The file contains every code, so keep it private and never put it on GitHub.'),
+      h('div.row', null, h('button.btn.go', { type: 'button', onclick: backupForm }, 'Download backup'), h('button.btn', { type: 'button', onclick: restoreForm }, 'Restore from file')))),
+    h('section', null, h('h2', null, 'Networks'), h('p.dim', { style: 'margin:-6px 0 14px;max-width:64ch' }, 'Every network operators and personnel have signed in from, listed once. Block one and nobody can get in from it.'),
+      data.networks.length ? h('div.list', null, data.networks.map((n) => h('div.item.row', null, h('div.grow', { style: 'min-width:230px' },
+        h('div.row', { style: 'gap:2px 12px' }, h('b', null, n.ip), h('span', null, n.place || 'Unknown location'), n.blocked && h('span.red.state', null, 'Blocked'), n.hosting && h('span.amber.small', null, 'Possible VPN or proxy')),
+        n.people.map((p) => h('div.row', { style: 'gap:2px 10px;margin-top:5px' }, h('span', null, p.name), h('span.small.dim', null, ROLE[p.role]), p.code && h('span.codetag', null, p.code), p.disabled && h('span.red.small', null, 'Disabled'))),
+        h('div.facts', null, h('span', null, n.isp || 'Unknown provider'), h('span', null, `Last used ${when(n.last)}`))),
+        n.mine && !n.blocked ? h('span.small.dim', null, 'Your network') : n.blocked ? h('button.btn.sm', { type: 'button', onclick(e) { run(e.currentTarget, 'unbanIp', { id: n.id }, 'Network unblocked'); } }, 'Unblock') : sure('Block', 'Tap again to block', (b) => run(b, 'banIp', { ip: n.ip }, 'Network blocked'), '')))) : h('div.empty', null, 'Nobody has signed in yet. Networks appear here by themselves.'),
+      h('div.panel.stack', { style: 'max-width:540px;margin-top:18px' }, h('b', null, 'Block another IP address'),
+        h('form.row', { async onsubmit(ev) { ev.preventDefault(); if (await run(ev.target.querySelector('button'), 'banIp', { ip: ev.target.ip.value }, 'Network blocked')) { delete drafts.ban; render(); } } },
+          h('div.grow', { style: 'min-width:200px' }, keep('input', 'ban', { name: 'ip', maxlength: 60, required: true, placeholder: 'IP address', 'aria-label': 'IP address to block' })), h('button.btn', { type: 'submit' }, 'Block')),
+        data.bans.filter((b) => !data.networks.some((n) => n.id === b.id)).map((b) => h('div.row', null, h('div.grow', null, h('b', null, b.ip), h('div.small.dim', null, `Blocked ${when(b.at)}`)), h('button.btn.sm', { type: 'button', onclick(e) { run(e.currentTarget, 'unbanIp', { id: b.id }, 'Network unblocked'); } }, 'Unblock')))))];
 }
 
 if (session?.token) enter(); else gate();
