@@ -262,7 +262,7 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 <dialog id="pop" aria-labelledby="popT"></dialog>
 <script>
 'use strict';
-const VERSION = '1.2.0';
+const VERSION = '1.2.1';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
 const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
@@ -639,7 +639,7 @@ let thread = null, filter = 'open', logKind = 'all';
 function tabs() {
   const me = data.me, p = me.powers, can = me.can, x = me.role === 'executive';
   const pending = (l) => (l || []).filter((u) => u.locked).length + (l || []).reduce((n, u) => n + u.devices.filter((d) => !d.ok).length, 0);
-  const todo = data.missions.reduce((n, m) => n + (live(m) ? (m.must && m.joined !== 'joined' ? 1 : 0) + (m.own || x ? m.roster.filter((r) => r.state === 'requested').length : 0) : 0), 0);
+  const todo = data.missions.reduce((n, m) => n + unseen(m) + (live(m) ? (m.must && m.joined !== 'joined' ? 1 : 0) + (m.own || x ? m.roster.filter((r) => r.state === 'requested').length : 0) : 0), 0);
   const news = data.announcements.reduce((n, a) => n + unseen(a) + (a.acked === false ? 1 : 0), 0);
   // The fifth entry is the heading a page sits under. Only the executive menu is long enough to need them.
   return [
@@ -797,7 +797,7 @@ function missions() {
           h('div.right', null, stamp(m.label), lvl(m.clearance))),
         open && h('div.inside', null,
           h('div', null, h('h4', null, 'What you need to know'), h('p.pre', null, m.details), more(m), m.debrief && debriefView(m), me.role !== 'executive' && !m.own && answer(m), m.roster && roster(m),
-            m.going && h('div.roster', null, h('h4', null, 'Taking part'), h('p', null, m.going.join(', ') || 'Nobody yet')),
+            m.going && h('div.roster', null, h('h4', null, 'Taking part'), h('p', null, m.going.join(', ') || 'Nobody yet')), questions(m, 'mission'),
             can && m.editable && h('div.row', { style: 'margin-top:22px' }, h('button.btn.sm', { type: 'button', onclick() { missionForm(m); } }, 'Edit mission'), me.powers.debrief && h('button.btn.sm' + (live(m) ? '.go' : ''), { type: 'button', onclick() { debriefForm(m); } }, m.debrief ? 'Edit debrief' : live(m) ? 'Complete and debrief' : 'Write debrief'), sure('Delete', 'Tap again to delete', (b) => run(b, 'deleteMission', { id: m.id }, 'Mission deleted')))),
           h('dl', null, [['Mission level', `${m.level}, ${m.level >= 3 ? 'required' : 'optional'}`], m.level >= 3 && ['Must take part', [m.reqLevels.length && `Clearance ${m.reqLevels.join(', ')}`, m.reqOperators?.length && data.operatorNames.filter((o) => m.reqOperators.includes(o.id)).map((o) => o.name).join(', ')].filter(Boolean).join(', ') || 'Chosen operators'], m.level >= 3 && ['Demotion if missed', plural(m.demote, 'level')], m.when && ['When', m.when], m.place && ['Where', m.place],
             ['Posted by', m.realBy && m.realBy !== m.by ? `${m.realBy} (undisclosed)` : m.by], ['Last updated', when(m.updated)]].filter(Boolean).map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b))))));
@@ -852,25 +852,28 @@ function announcementForm(a) {
 function unseen(a) {
   return a.asks ? a.asks.filter((m) => !m.mine && !m.seen).length : a.own && a.threads ? a.threads.flatMap((t) => t.messages).filter((m) => m.mine && !m.seen).length : 0;
 }
-function questions(a) {
-  const mine = data.me.role === 'personnel', id = 'ask-' + a.id, open = opened.has(id), rid = 'read-' + a.id, showReads = opened.has(rid), n = unseen(a), total = a.threads?.length || 0;
-  if (!mine && !a.threads) return null;
-  if (open && n && !document.hidden) api('seenAsks', { id: a.id }).catch(() => {});
+function questions(p, kind) {
+  kind = kind || 'announcement';
+  const mine = data.me.role === 'personnel', ann = kind === 'announcement', id = `ask-${kind}-${p.id}`, open = opened.has(id), rid = 'read-' + p.id, showReads = opened.has(rid), n = unseen(p), total = p.threads?.length || 0;
+  if (mine ? !data.me.can.ask && !p.asks?.length : !p.threads) return null;
+  if (open && n && !document.hidden) api('seenAsks', { id: p.id, kind }).catch(() => {});
   const box = (k, label, action, body) => h('form.askbox', { async onsubmit(ev) {
     ev.preventDefault(); const text = (drafts[k] || '').trim(); if (!text) return;
-    if (await run(ev.target.querySelector('button'), action, { ...body, body: text }, 'Sent')) { delete drafts[k]; render(); }
+    if (await run(ev.target.querySelector('button'), action, { ...body, kind, body: text }, 'Sent')) { delete drafts[k]; render(); }
   } }, keep('textarea.grow', k, { rows: 1, maxlength: 1000, placeholder: label, 'aria-label': label, onkeydown: enterSends }), h('button.btn.go', { type: 'submit' }, 'Send'));
   const lines = (list) => list.map((m) => { const own = mine ? m.mine : !m.mine; return h('div.msg' + (own ? '.mine' : ''), null, !m.mine && h('b.small', null, m.from), h('div.pre', null, m.body), h('small', null, when(m.at) + (own && m.seen ? ', seen' : ''))); });
   const toggle = (k, isOpen, ...label) => h('button.btn.sm', { type: 'button', 'aria-expanded': String(isOpen), 'data-k': k, onclick() { isOpen ? opened.delete(k) : opened.add(k); render(); } }, label);
   const badge = n ? h('span.count', { style: 'margin-left:9px;display:inline-block' }, `${n} new`) : null;
+  const askLabel = ann ? 'Ask or tell them something' : 'Message the operator';
   return h('div', { style: 'margin-top:14px' }, h('div.row', null,
-    mine && (a.acked ? h('span.green.state', null, 'Acknowledged') : h('button.btn.go.sm', { type: 'button', onclick(e) { run(e.currentTarget, 'ackAnnouncement', { id: a.id }, 'Acknowledged'); } }, 'Acknowledge')),
-    mine ? (data.me.can.ask || a.asks.length) && toggle(id, open, a.asks.length ? 'Your private conversation' : 'Ask or tell them something', badge)
-      : [a.readBy && toggle(rid, showReads, `Read by ${a.readBy.length} of ${a.readBy.length + a.notRead.length}`), total ? toggle(id, open, `Private questions (${total})`, badge) : h('span.small.dim', null, 'No private questions')]),
-    showReads && a.readBy && !mine && h('div.asks', null, h('div', null, h('b.green', null, 'Read'), h('p', null, a.readBy.join(', ') || 'Nobody yet')), h('div', null, h('b.amber', null, 'Not read yet'), h('p', null, a.notRead.join(', ') || 'Everyone has read it'))),
-    open && h('div.asks', null, mine ? [h('p.hint', null, 'Only the person who posted this and the executives can see it.'), lines(a.asks), data.me.can.ask && box('a-' + a.id, 'Your question or message', 'askPublisher', { id: a.id })]
-      : a.threads.map((t) => h('div.askthread', null, h('div.row', null, h('b', null, t.name), t.clearance && lvl(t.clearance)), lines(t.messages), !t.gone && box(`a-${a.id}-${t.uid}`, `Reply to ${t.name}`, 'answerAsk', { id: a.id, uid: t.uid })))));
+    ann && mine && (p.acked ? h('span.green.state', null, 'Acknowledged') : h('button.btn.go.sm', { type: 'button', onclick(e) { run(e.currentTarget, 'ackAnnouncement', { id: p.id }, 'Acknowledged'); } }, 'Acknowledge')),
+    mine ? (data.me.can.ask || p.asks.length) && toggle(id, open, p.asks.length ? 'Your private conversation' : askLabel, badge)
+      : [ann && p.readBy && toggle(rid, showReads, `Read by ${p.readBy.length} of ${p.readBy.length + p.notRead.length}`), total ? toggle(id, open, `Private questions (${total})`, badge) : h('span.small.dim', null, 'No private questions')]),
+    ann && showReads && p.readBy && !mine && h('div.asks', null, h('div', null, h('b.green', null, 'Read'), h('p', null, p.readBy.join(', ') || 'Nobody yet')), h('div', null, h('b.amber', null, 'Not read yet'), h('p', null, p.notRead.join(', ') || 'Everyone has read it'))),
+    open && h('div.asks', null, mine ? [h('p.hint', null, 'Only the person who posted this and the executives can see it.'), lines(p.asks), data.me.can.ask && box('a-' + id, ann ? 'Your question or message' : 'Your message to the operator', 'askPublisher', { id: p.id })]
+      : p.threads.map((t) => h('div.askthread', null, h('div.row', null, h('b', null, t.name), t.clearance && lvl(t.clearance)), lines(t.messages), !t.gone && box(`a-${id}-${t.uid}`, `Reply to ${t.name}`, 'answerAsk', { id: p.id, uid: t.uid })))));
 }
+
 function announcements() {
   const me = data.me, can = me.role !== 'personnel' && me.powers.announcements;
   return [

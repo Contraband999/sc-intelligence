@@ -2,7 +2,7 @@
 // the browser only ever receives what the signed-in person is cleared to see.
 import { DurableObject } from 'cloudflare:workers';
 
-const VERSION = '1.2.0';
+const VERSION = '1.2.1';
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SESSION_MS = { personnel: 24 * HOUR, operator: 12 * HOUR, executive: 4 * HOUR };
 const FAIL_WINDOW = 15 * MIN, FAILS_PER_IP = 6, FAILS_GLOBAL = 60;
@@ -228,7 +228,7 @@ export class Core extends DurableObject {
   // A custom level has its own name and permissions. Its rank (1 to 5) still decides what its people can see.
   custom(role, u) { const l = u?.custom && this.get('level', u.custom); return l && l.role === role ? l : null; }
   // An operator's level decides, plus anything an executive switched on for them personally.
-  power(me, p) { return me.uid === 'executive' ? (NUMERIC.includes(p) ? 5 : 1) : me.role === 'executive' ? (NUMERIC.includes(p) ? 5 : 1) : me.role === 'operator' ? (this.custom('operator', me.user)?.rows[p] ?? this.powers()[p][me.user.level - 1]) || (me.user.extra?.includes(p) ? 1 : 0) : 0; }
+  power(me, p) { return me.uid === 'executive' && me.role !== 'personnel' ? (NUMERIC.includes(p) ? 5 : 1) : me.role === 'executive' ? (NUMERIC.includes(p) ? 5 : 1) : me.role === 'operator' ? (this.custom('operator', me.user)?.rows[p] ?? this.powers()[p][me.user.level - 1]) || (me.user.extra?.includes(p) ? 1 : 0) : 0; }
   // The executive code also opens the other two menus. There it acts as this stand-in with full access.
   person(role, id) { return id === 'executive' && role !== 'executive' ? { name: 'Executive', clearance: 5, level: 5, devices: [], boss: true } : this.get(role, id); }
   // Personnel follow their clearance level's permissions; operators follow their operator level's powers.
@@ -370,7 +370,7 @@ export class Core extends DurableObject {
     const now = Date.now(), net = ipKey(meta.ip), known = this.get('known', role + ':' + device);
     let user = null, name = '', duress = false;
     const record = (result) => {
-      this.log('signin', { role, who: name, result, ...meta, newDevice: !known });
+      this.log('signin', { role, who: name, result, ...meta, newDevice: !known, boss: user?.id === 'executive' || undefined });
       const who = { role, uid: user?.id, name };
       let fresh = false;
       if (role !== 'executive' && user && user.id !== 'executive') {
@@ -542,6 +542,10 @@ export class Core extends DurableObject {
     const joins = this.get('join', m.id) || {}, mine = joins[`${me.role}:${me.uid}`];
     const { reqOperators, demoted, debrief, ...out } = m;
     if (debrief && this.may(me, 'debriefs') && (m.editable || debrief.clearance <= (me.duress ? 1 : me.role === 'personnel' ? me.user.clearance : this.power(me, 'reach')))) out.debrief = debrief;
+    // Private questions to the operator who posted the mission.
+    if (!me.duress) { const post = { key: 'm:' + m.id, by: m.by };
+      if (me.role === 'personnel') Object.assign(out, this.askData(me, post));
+      else if (m.editable && this.may(me, 'answer')) Object.assign(out, this.askData(me, post)); }
     if (me.role !== 'executive') Object.assign(out, { must: this.mustJoin(m, me.role, me.uid, me.user.clearance), joined: mine?.state || null });
     const going = Object.entries(joins).filter(([key]) => this.person(...key.split(':')));
     if (m.editable) {
@@ -559,18 +563,34 @@ export class Core extends DurableObject {
   // Questions and read receipts: each person sees only their own; the publisher and executives see all of them.
   askView(me, a, people) {
     if (me.duress) return me.role === 'personnel' ? { ...a, asks: [], acked: true } : a;
-    const reads = this.get('reads', a.id) || {};
-    const line = (m) => ({ id: m.id, body: m.body, at: m.at, seen: !!m.seen, mine: !!m.mine, from: m.mine ? null : m.exec ? 'Executive' : a.by });
-    if (me.role === 'personnel') return { ...a, acked: !!reads[me.uid], asks: this.sql.exec('SELECT * FROM asks WHERE post=? AND uid=? ORDER BY id', a.id, me.uid).toArray().map(line) };
+    const reads = this.get('reads', a.id) || {}, post = { key: a.id, by: a.by };
+    if (me.role === 'personnel') return { ...a, acked: !!reads[me.uid], ...this.askData(me, post) };
     if (!a.own && me.role !== 'executive') return a;
-    const threads = {}, audience = people.filter((p) => !p.disabled && p.clearance >= a.clearance);
-    for (const m of this.sql.exec('SELECT * FROM asks WHERE post=? ORDER BY id', a.id).toArray()) (threads[m.uid] ||= []).push(line(m));
+    const audience = people.filter((p) => !p.disabled && p.clearance >= a.clearance);
     return { ...a, ...(this.power(me, 'receipts') ? { readBy: audience.filter((p) => reads[p.id]).map((p) => p.name), notRead: audience.filter((p) => !reads[p.id]).map((p) => p.name) } : {}),
-      threads: !this.power(me, 'answer') ? [] : Object.entries(threads).map(([uid, messages]) => { const u = this.person('personnel', uid); return { uid, name: u?.name || 'Removed account', clearance: u?.clearance, gone: !u, messages }; }) };
+      ...this.askData(me, post, this.power(me, 'answer')) };
   }
   execName() { return this.get('config', 'execName') || 'Puro'; }
   // Everyone sees the role. Personnel names depend on the reader's level; operators and executives
   // decide for themselves, and a name they hide reaches nobody except executives.
+  // The private question thread shared by announcements and missions.
+  askData(me, post, answer = true) {
+    const line = (m) => ({ id: m.id, body: m.body, at: m.at, seen: !!m.seen, mine: !!m.mine, from: m.mine ? null : m.exec ? 'Executive' : post.by });
+    if (me.role === 'personnel') return { asks: this.sql.exec('SELECT * FROM asks WHERE post=? AND uid=? ORDER BY id', post.key, me.uid).toArray().map(line) };
+    if (!answer) return { threads: [] };
+    const threads = {};
+    for (const m of this.sql.exec('SELECT * FROM asks WHERE post=? ORDER BY id', post.key).toArray()) (threads[m.uid] ||= []).push(line(m));
+    return { threads: Object.entries(threads).map(([uid, messages]) => { const u = this.person('personnel', uid); return { uid, name: u?.name || 'Removed account', clearance: u?.clearance, gone: !u, messages }; }) };
+  }
+  // Resolve an announcement or a mission the current person may write about.
+  askPost(me, kind, id) {
+    if (kind === 'mission') {
+      const m = this.get('mission', String(id));
+      if (!m || !this.may(me, 'missions') || (me.role === 'personnel' && m.clearance > me.user.clearance)) throw new Refused(404, 'That mission is not available.');
+      return { post: m, key: 'm:' + id };
+    }
+    return { post: this.announcementFor(me, id), key: String(id) };
+  }
   chatView(me) {
     const exec = me.role === 'executive', names = this.may(me, 'chatNames'), levels = this.may(me, 'chatLevels'), del = this.may(me, 'chatDelete');
     const since = this.may(me, 'chatHistory') ? 0 : Date.now() - DAY;
@@ -595,8 +615,11 @@ export class Core extends DurableObject {
     const rows = this.sql.exec(`SELECT * FROM events WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT 101`, ...args).toArray();
     return { more: rows.length > 100, events: rows.slice(0, 100).map((r) => {
       const e = { ...JSON.parse(r.data), id: r.id, at: r.at, kind: r.kind };
-      // A duress sign-in looks ordinary to everyone except executives.
-      return !exec && e.result === 'duress code' ? { ...e, result: 'granted' } : e;
+      if (exec) return e;
+      // A duress sign-in looks ordinary, and the executive's own details never show to operators.
+      if (e.result === 'duress code') e.result = 'granted';
+      if (e.boss) return { id: e.id, at: e.at, kind: e.kind, role: e.role, who: 'Executive', result: e.result };
+      return e;
     }) };
   }
 
@@ -689,25 +712,26 @@ export class Core extends DurableObject {
     this.act(me, meta, 'read', 'Acknowledged an announcement', a.title);
     this.ping();
   }
+  kindKey(kind, id) { return kind === 'mission' ? 'm:' + id : String(id); }
   do_askPublisher(me, b, meta) {
-    const a = this.announcementFor(me, b.id), body = str(b.body, 1000, 'The message');
+    const kind = b.kind === 'mission' ? 'mission' : 'announcement', { post, key } = this.askPost(me, kind, b.id), body = str(b.body, 1000, 'The message');
     if (this.sql.exec('SELECT COUNT(*) n FROM asks WHERE uid=? AND mine=1 AND at>?', me.uid, Date.now() - MIN).one().n >= 10) throw new Refused(429, 'You are sending messages too quickly. Wait a minute.');
-    this.sql.exec('INSERT INTO asks(post,uid,mine,exec,body,at,seen) VALUES(?,?,1,0,?,?,0)', String(b.id), me.uid, body, Date.now());
-    this.act(me, meta, 'ask_question', `Asked about "${a.title}"`, body);
+    this.sql.exec('INSERT INTO asks(post,uid,mine,exec,body,at,seen) VALUES(?,?,1,0,?,?,0)', key, me.uid, body, Date.now());
+    this.act(me, meta, 'ask_question', `Asked about the ${kind} "${post.title}"`, body);
     this.ping();
   }
   do_answerAsk(me, b, meta) {
-    const a = this.get('announcement', String(b.id)), u = this.person('personnel', String(b.uid)), body = str(b.body, 1000, 'The message');
-    if (!a || (me.role !== 'executive' && a.byId !== me.uid)) throw new Refused(403, 'Only the person who posted this can answer.');
-    if (!u || !this.sql.exec('SELECT COUNT(*) n FROM asks WHERE post=? AND uid=?', String(b.id), String(b.uid)).one().n) throw new Refused(404, 'That question no longer exists.');
-    this.sql.exec('INSERT INTO asks(post,uid,mine,exec,body,at,seen) VALUES(?,?,0,?,?,?,0)', String(b.id), String(b.uid), a.byId === me.uid ? 0 : 1, body, Date.now());
-    this.act(me, meta, 'ask_answer', `Answered ${u.name} about "${a.title}"`, body);
+    const kind = b.kind === 'mission' ? 'mission' : 'announcement', post = this.get(kind, String(b.id)), key = this.kindKey(kind, b.id), u = this.person('personnel', String(b.uid)), body = str(b.body, 1000, 'The message');
+    if (!post || (me.role !== 'executive' && post.byId !== me.uid)) throw new Refused(403, 'Only the person who posted this can answer.');
+    if (!u || !this.sql.exec('SELECT COUNT(*) n FROM asks WHERE post=? AND uid=?', key, String(b.uid)).one().n) throw new Refused(404, 'That question no longer exists.');
+    this.sql.exec('INSERT INTO asks(post,uid,mine,exec,body,at,seen) VALUES(?,?,0,?,?,?,0)', key, String(b.uid), post.byId === me.uid ? 0 : 1, body, Date.now());
+    this.act(me, meta, 'ask_answer', `Answered ${u.name} about the ${kind} "${post.title}"`, body);
     this.ping();
   }
   do_seenAsks(me, b) {
-    const a = this.get('announcement', String(b.id)), mine = me.role === 'personnel';
-    if (!a || me.duress || (!mine && a.byId !== me.uid)) return; // executives reading along do not clear the publisher's unread mark
-    const where = mine ? 'post=? AND mine=0 AND seen=0 AND uid=?' : 'post=? AND mine=1 AND seen=0', args = mine ? [String(b.id), me.uid] : [String(b.id)];
+    const kind = b.kind === 'mission' ? 'mission' : 'announcement', post = this.get(kind, String(b.id)), key = this.kindKey(kind, b.id), mine = me.role === 'personnel';
+    if (!post || me.duress || (!mine && post.byId !== me.uid)) return; // executives reading along do not clear the publisher's unread mark
+    const where = mine ? 'post=? AND mine=0 AND seen=0 AND uid=?' : 'post=? AND mine=1 AND seen=0', args = mine ? [key, me.uid] : [key];
     if (!this.sql.exec(`SELECT COUNT(*) n FROM asks WHERE ${where}`, ...args).one().n) return;
     this.sql.exec(`UPDATE asks SET seen=1 WHERE ${where}`, ...args);
     this.ping();
@@ -749,7 +773,7 @@ export class Core extends DurableObject {
   deletePost(me, meta, kind, label, id) {
     const old = this.owned(me, kind, id);
     this.del(kind, String(id));
-    if (kind === 'mission') this.del('join', String(id));
+    if (kind === 'mission') { this.del('join', String(id)); this.sql.exec('DELETE FROM asks WHERE post=?', 'm:' + id); }
     else { this.del('reads', String(id)); this.sql.exec('DELETE FROM asks WHERE post=?', String(id)); }
     this.act(me, meta, `${kind}_delete`, `${label} deleted`, old.title);
     this.ping();
