@@ -18,7 +18,7 @@
 }
 *{box-sizing:border-box;margin:0}
 html{background:var(--bg);-webkit-text-size-adjust:100%}
-body{min-height:100dvh;font:500 15px/1.55 Manrope,system-ui,sans-serif;color:var(--ink);background:var(--bg);overflow-x:hidden}
+body{min-height:100dvh;font:500 15px/1.55 Manrope,system-ui,sans-serif;color:var(--ink);background:var(--bg);overflow-x:hidden;overscroll-behavior:none}
 h1,h2,h3,.wide{font-family:Chakra,Manrope,sans-serif;font-weight:600;line-height:1.15;text-wrap:balance}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none}
@@ -72,14 +72,14 @@ legend{font-weight:650;font-size:14px;padding:0;margin-bottom:6px}
   linear-gradient(76deg,transparent 24%,rgba(255,30,60,.10) 35%,transparent 45%),
   radial-gradient(ellipse 60% 22% at 27% 101%,rgba(255,24,52,.5),transparent 72%)}
 #gate .art{position:relative}
-#gate .tri{position:absolute;width:min(92vh,54vw);aspect-ratio:1;top:50%;left:50%;transform:translate(-50%,-50%);cursor:grab;touch-action:pan-y}#gate .tri:active{cursor:grabbing}
+#gate .tri{position:absolute;width:min(92vh,54vw);aspect-ratio:1;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none}
 #gate .tri.still{cursor:default;padding:18%}
 .doors{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:24px 0 14px}
 .doors div{display:flex;justify-content:space-between;gap:8px;padding:10px 13px;border:1px solid rgba(255,120,130,.24);border-radius:var(--r);background:rgba(12,2,5,.45);font-size:14px}
 .doors .free b{color:var(--green)}.doors .shut{border-color:var(--red);background:rgba(160,0,26,.35)}.doors .shut b{color:#ff8e99}
 .local{display:flex;align-items:baseline;gap:12px;margin-top:24px;font-size:14px}.local time{font-size:22px;font-variant-numeric:tabular-nums}
 .by{margin-top:6px;font-size:14px;color:#ff8e99;font-weight:650}
-#gate main{align-self:center;padding:48px clamp(24px,6vw,88px) 48px 24px;max-width:600px;width:100%;position:relative}
+#gate main{align-self:center;padding:48px clamp(24px,6vw,88px) 48px 24px;max-width:600px;width:100%;position:relative;max-height:100dvh;overflow-y:auto;overscroll-behavior:contain}
 #gate h1{font-size:clamp(40px,5vw,68px);letter-spacing:-.015em;line-height:1;white-space:nowrap}
 #gate form{display:grid;gap:14px;margin-top:14px}
 #gate .code{font-size:22px;letter-spacing:.16em;min-height:58px;padding-inline:16px}
@@ -262,7 +262,7 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 <dialog id="pop" aria-labelledby="popT"></dialog>
 <script>
 'use strict';
-const VERSION = '1.2.1';
+const VERSION = '1.2.2';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
 const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
@@ -383,92 +383,73 @@ function emblem(lit) {
   });
   return svg;
 }
-// The entrance: one solid triangle, drawn live by the graphics chip. It can be spun by hand,
-// and it answers typing, a wrong code and a successful sign-in.
-const TRI = `precision highp float;
-uniform vec2 R;uniform vec3 A;uniform float T,L,P,D;
-const float K=1.7320508;
-mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
-float tri(vec2 p,float r){p.x=abs(p.x)-r;p.y+=r/K;if(p.x+K*p.y>0.)p=vec2(p.x-K*p.y,-K*p.x-p.y)/2.;p.x-=clamp(p.x,-2.*r,0.);return -length(p)*sign(p.y);}
-float ext(float d,float z,float h,float b){vec2 w=vec2(d+b,abs(z)-h+b);return min(max(w.x,w.y),0.)+length(max(w,0.))-b;}
-vec3 outerP(vec3 p){p.yz*=rot(A.y);p.xz*=rot(A.x);return p;}
-vec3 innerP(vec3 p){p.yz*=rot(A.y);p.xz*=rot(-A.z);return p;}
-// x: distance, y: material (0 metal, 2 core)
-vec2 map(vec3 p){
-  vec3 q=outerP(p);float t=tri(q.xy,1.18),ring=abs(t+.17)-.17;
-  float body=ext(ring,q.z,.2,.05);
-  vec3 c=innerP(p);float core=ext(tri(c.xy,.4),c.z,.1,.03);
-  vec2 m=vec2(body,0.);if(core<m.x)m=vec2(core,2.);return m;}
-vec3 nor(vec3 p){vec2 e=vec2(.0012,-.0012);return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x);}
-// A dark studio: two long red lamps, a thin white one above, a red floor.
-vec3 room(vec3 d){
-  vec3 c=vec3(.018,.002,.005);
-  c+=vec3(2.6,.10,.17)*smoothstep(.34,.0,abs(d.x+.74))*smoothstep(-.75,.35,d.y);
-  c+=vec3(1.5,.03,.09)*smoothstep(.2,.0,abs(d.x-.84))*smoothstep(-.9,.2,d.y);
-  c+=vec3(2.3,1.55,1.5)*smoothstep(.09,.0,abs(d.y-.72))*smoothstep(.9,.2,abs(d.x));
-  c+=vec3(.9,.02,.06)*smoothstep(-.35,-1.,d.y);return c;}
-void main(){
-  vec2 u=(gl_FragCoord.xy*2.-R)/R.y;vec3 ro=vec3(0.,.33,-5.2),rd=normalize(vec3(u*.35,1.));
-  float t=3.4,best=1e3,glow=0.,bt=3.4,m=0.;
-  for(int i=0;i<64;i++){vec2 h=map(ro+rd*t);
-    if(h.x<best){best=h.x;bt=t;m=h.y;}
-    vec3 c=innerP(ro+rd*t);glow+=.012/(.03+abs(ext(tri(c.xy,.4),c.z,.1,.03)));
-    if(h.x<.0015||t>7.2)break;t+=h.x*.86;}
-  float px=2.2/R.y*bt*.35,a=1.-smoothstep(0.,px*1.6,best);vec3 col=vec3(0.);
-  vec3 hot=mix(vec3(1.,.07,.13),vec3(1.,.42,.36),clamp(L*.16+P*.25,0.,1.));
-  float e=(.85+L*.28+P*.7)*(1.-.8*D);
-  if(a>0.){vec3 p=ro+rd*bt,n=nor(p),v=-rd;
-    if(m<.5){
-      float f=pow(1.-max(dot(n,v),0.),4.);vec3 r=reflect(rd,n);
-      float ao=clamp(map(p+n*.12).x/.12,0.,1.);
-      float dc=length(p);float near=max(dot(n,-normalize(p)),0.)/(.25+dc*dc);
-      vec3 o=outerP(p);r=normalize(r+vec3(o.x,o.y-.3,0.)*.34); // slightly curved faces, so reflections travel across them
-      col=room(r)*mix(vec3(.3,.1,.11),vec3(1.),f)*(.3+.7*ao);
-      col+=vec3(.045,.006,.011)*(.6+.5*o.y)+hot*near*1.25*e;
-      float side=1.-smoothstep(.1,.35,abs(outerP(n).z)),band=smoothstep(.032+px,.032-px,abs(o.z));
-      col=mix(col,hot*1.7*e,band*side);col+=hot*.3*e*side*exp(-max(abs(o.z)-.032,0.)*26.);
-    }else{float f=max(dot(n,v),0.);col=hot*e*(.22+1.25*f*f*f)+room(reflect(rd,n))*.5+vec3(.55,.3,.27)*pow(1.-f,3.)*e;}}
-  vec3 halo=vec3(1.,.07,.14)*glow*.05*e*mix(1.,.45,a);
-  col=col*a+halo;col=1.-exp(-col*1.25);col=pow(col,vec3(.88));
-  float edge=smoothstep(1.,.72,length(u));float al=clamp(max(a,max(halo.r,halo.g)),0.,1.)*mix(edge,1.,a);
-  gl_FragColor=vec4(col*mix(edge,1.,a),al);}`;
+// The entrance: one flat, solid triangle alive with a web of red light. It is not interactive —
+// it only answers typing, a wrong code and a successful sign-in.
 function spinner() {
-  const c = h('canvas.tri', { 'aria-hidden': 'true' }), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-  const st = { lit: 0, busy: false, open: false, kick() {}, deny() {} };
-  let gl = null; try { gl = c.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance' }); } catch { /* not available */ }
-  const make = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); return o; };
-  let prog = null;
-  if (gl) { prog = gl.createProgram(); gl.attachShader(prog, make(gl.VERTEX_SHADER, 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}')); gl.attachShader(prog, make(gl.FRAGMENT_SHADER, TRI)); gl.linkProgram(prog); }
-  // Without 3D graphics, the flat emblem takes its place.
-  if (!gl || !gl.getProgramParameter(prog, gl.LINK_STATUS)) { const e = emblem(5); e.classList.add('tri', 'still'); return Object.assign(e, { st }); }
-  gl.useProgram(prog); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.bindAttribLocation(prog, 0, 'p');
-  gl.vertexAttribPointer(gl.getAttribLocation(prog, 'p'), 2, gl.FLOAT, false, 0, 0);
-  const U = Object.fromEntries(['R', 'A', 'T', 'L', 'P', 'D'].map((n) => [n, gl.getUniformLocation(prog, n)]));
-  let yaw = -.5, inner = .3, speed = .5, pitch = .16, lit = 0, pulse = 0, denied = 0, aimX = 0, aimY = 0, leanX = 0, leanY = 0, drag = null, last = performance.now(), sharp = Math.min(2, devicePixelRatio || 1), slow = 0, lost = false;
-  st.kick = (n) => { pulse = Math.min(1.4, pulse + .55); if (!calm) speed += .9 * n; };
-  st.deny = () => { denied = 1; pulse = 0; if (!calm) speed = -3.2; };
-  c.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; c.setPointerCapture(e.pointerId); pulse = Math.max(pulse, .5); });
-  c.addEventListener('pointermove', (e) => { if (!drag) return; const dx = (e.clientX - drag.x) / c.clientWidth * 4.6; yaw += dx; speed = dx * 60 * .5; pitch = Math.max(-.7, Math.min(.8, pitch + (e.clientY - drag.y) / c.clientWidth * 2)); drag = { x: e.clientX, y: e.clientY }; });
-  for (const ev of ['pointerup', 'pointercancel']) c.addEventListener(ev, () => { drag = null; speed = Math.max(-9, Math.min(9, speed)); });
-  c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
-  const look = (e) => { if (!c.isConnected) { if (st.seen) removeEventListener('pointermove', look); return; } aimX = e.clientX / innerWidth - .5; aimY = e.clientY / innerHeight - .5; };
-  addEventListener('pointermove', look, { passive: true });
-  const ease = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
-  function frame(now) {
-    if (!c.isConnected) { if (st.seen) { gl.getExtension('WEBGL_lose_context')?.loseContext(); return; } requestAnimationFrame(frame); return; }
-    st.seen = true; if (lost) return;
-    const raw = (now - last) / 1000, dt = Math.min(.05, raw); last = now;
-    // Drop the sharpness, not the smoothness, on a slower phone.
-    slow = raw > .03 && raw < .5 ? slow + 1 : Math.max(0, slow - .5); if (slow > 14 && sharp > .8) { sharp *= .8; slow = 0; }
-    if (!calm && !drag) { speed = ease(speed, st.open ? 9 : st.busy ? 5 : .5, 1.7, dt); yaw += speed * dt; pitch = ease(pitch, .16, 1.2, dt); }
-    if (!calm) inner += dt * (.35 + Math.abs(speed) * .75);
-    lit = ease(lit, st.open ? 7 : st.lit, 9, dt); pulse = ease(pulse, st.busy ? .5 : 0, 3.4, dt); denied = ease(denied, 0, 1.9, dt);
-    leanX = ease(leanX, aimX, 4, dt); leanY = ease(leanY, aimY, 4, dt);
-    const px = Math.max(2, Math.round(c.clientWidth * sharp)); if (c.width !== px) c.width = c.height = px;
-    gl.viewport(0, 0, px, px); gl.uniform2f(U.R, px, px); gl.uniform3f(U.A, yaw - .36 * Math.sin(2 * yaw) + leanX * .7, pitch + leanY * .45, inner); gl.uniform1f(U.T, now / 1000); gl.uniform1f(U.L, lit); gl.uniform1f(U.P, pulse); gl.uniform1f(U.D, denied);
-    gl.drawArrays(gl.TRIANGLES, 0, 3); requestAnimationFrame(frame);
+  const c = h('canvas.tri', { 'aria-hidden': 'true' });
+  const st = { lit: 0, busy: false, open: false, seen: false, kick() {}, deny() {} };
+  const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  let ctx = null; try { ctx = c.getContext('2d'); } catch { /* no canvas */ }
+  if (!ctx) { const e = emblem(5); e.classList.add('tri', 'still'); return Object.assign(e, { st }); }
+  const V = [[.5, .06], [.066, .92], [.934, .92]];
+  const ar = (a, b, q) => (b[0] - a[0]) * (q[1] - a[1]) - (q[0] - a[0]) * (b[1] - a[1]);
+  const A0 = ar(V[0], V[1], V[2]);
+  const inside = (x, y) => { const q = [x, y], a = ar(V[0], V[1], q) / A0, b = ar(V[1], V[2], q) / A0, d = ar(V[2], V[0], q) / A0; return a >= 0 && b >= 0 && d >= 0; };
+  const cxr = (V[0][0] + V[1][0] + V[2][0]) / 3, cyr = (V[0][1] + V[1][1] + V[2][1]) / 3;
+  const rnd = (a, b) => a + Math.random() * (b - a), N = 22, node = [];
+  while (node.length < N) { const x = rnd(.08, .92), y = rnd(.1, .92); if (inside(x, y)) node.push({ x, y, vx: rnd(-1, 1) * .016, vy: rnd(-1, 1) * .016, s: rnd(.4, 1), tw: Math.random() * 6.28 }); }
+  const pulse = Array.from({ length: 6 }, () => ({ a: 0 | rnd(0, N), b: 0 | rnd(0, N), t: Math.random() }));
+  let energy = .12, flash = 0, sweep = 0, shake = 0, last = performance.now(), dpr = Math.min(2, devicePixelRatio || 1);
+  st.kick = () => { energy = Math.min(1.7, energy + .45); };
+  st.deny = () => { flash = 1; shake = 1; };
+  function step(now) {
+    if (!c.isConnected) { if (st.seen) return; requestAnimationFrame(step); return; }
+    st.seen = true;
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    const aim = st.open ? 1.6 : st.busy ? .9 : st.lit ? .5 : .12;
+    energy += (aim - energy) * (1 - Math.exp(-2.6 * dt));
+    flash += (0 - flash) * (1 - Math.exp(-2.3 * dt));
+    shake += (0 - shake) * (1 - Math.exp(-3 * dt));
+    if (!calm) sweep += dt * (.2 + energy * .5);
+    const sz = Math.max(2, Math.round(c.clientWidth * dpr)); if (c.width !== sz) { c.width = sz; c.height = sz; }
+    paint(sz, dt, now / 1000); requestAnimationFrame(step);
   }
-  requestAnimationFrame(frame);
+  function paint(sz, dt) {
+    const spd = calm ? 0 : (.1 + energy) * dt * 7;
+    for (const n of node) { n.x += n.vx * spd; n.y += n.vy * spd; n.tw += dt * 3;
+      if (!inside(n.x, n.y)) { n.x -= n.vx * spd; n.y -= n.vy * spd; n.vx = -n.vx + (cxr - n.x) * .003; n.vy = -n.vy + (cyr - n.y) * .003; } }
+    ctx.clearRect(0, 0, sz, sz);
+    ctx.save(); ctx.translate(shake * 8 * (Math.random() - .5), 0);
+    const P = (p) => [p[0] * sz, p[1] * sz], tri = new Path2D(), v0 = P(V[0]), v1 = P(V[1]), v2 = P(V[2]);
+    tri.moveTo(v0[0], v0[1]); tri.lineTo(v1[0], v1[1]); tri.lineTo(v2[0], v2[1]); tri.closePath();
+    const lit = st.open ? 1 : Math.min(1, st.lit / 5);
+    const g = ctx.createLinearGradient(0, 0, 0, sz); g.addColorStop(0, '#32060f'); g.addColorStop(1, '#100207'); ctx.fillStyle = g; ctx.fill(tri);
+    ctx.save(); ctx.clip(tri);
+    const ig = ctx.createRadialGradient(sz * .5, sz * .62, 0, sz * .5, sz * .62, sz * .6);
+    const e2 = .18 + energy * .5 + flash * .4; ig.addColorStop(0, 'rgba(255,40,64,' + (.18 + e2 * .25) + ')'); ig.addColorStop(1, 'rgba(255,20,44,0)');
+    ctx.fillStyle = ig; ctx.fillRect(0, 0, sz, sz);
+    ctx.globalCompositeOperation = 'lighter';
+    const col = (al) => 'rgba(255,' + (40 + flash * 120) + ',' + (56 + flash * 90) + ',' + al + ')';
+    for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
+      const a = node[i], b = node[j], dx = (a.x - b.x) * sz, dy = (a.y - b.y) * sz, d = Math.hypot(dx, dy), m = sz * .32;
+      if (d < m) { const al = (1 - d / m) * (.08 + energy * .5), A = P([a.x, a.y]), B = P([b.x, b.y]);
+        ctx.strokeStyle = col(al * .45); ctx.lineWidth = sz * .013; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke();
+        ctx.strokeStyle = col(al); ctx.lineWidth = sz * .0035; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); } }
+    for (const p of pulse) { p.t += dt * (.12 + energy * .7); if (p.t >= 1) { p.t = 0; p.a = p.b; p.b = 0 | rnd(0, N); }
+      const a = node[p.a], b = node[p.b], x = (a.x + (b.x - a.x) * p.t) * sz, y = (a.y + (b.y - a.y) * p.t) * sz, r = sz * .045;
+      const pg = ctx.createRadialGradient(x, y, 0, x, y, r); pg.addColorStop(0, col(.9)); pg.addColorStop(1, col(0)); ctx.fillStyle = pg; ctx.fillRect(x - r, y - r, r * 2, r * 2); }
+    for (const n of node) { const x = n.x * sz, y = n.y * sz, r = sz * (.008 + .012 * n.s) * (1 + energy * .4) * (.8 + .2 * Math.sin(n.tw));
+      const ng = ctx.createRadialGradient(x, y, 0, x, y, r * 3.5); ng.addColorStop(0, col(.85)); ng.addColorStop(1, col(0)); ctx.fillStyle = ng; ctx.fillRect(x - r * 3.5, y - r * 3.5, r * 7, r * 7); }
+    if (!calm) { const sy = (Math.sin(sweep) * .5 + .5) * sz, sg = ctx.createLinearGradient(0, sy - sz * .2, 0, sy + sz * .2);
+      sg.addColorStop(0, col(0)); sg.addColorStop(.5, col(.05 + energy * .08)); sg.addColorStop(1, col(0)); ctx.fillStyle = sg; ctx.fillRect(0, sy - sz * .2, sz, sz * .4); }
+    ctx.restore();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.shadowColor = col(1); ctx.shadowBlur = sz * (.025 + .05 * energy + .05 * lit);
+    ctx.strokeStyle = 'rgba(255,' + (70 + lit * 70) + ',' + (80 + lit * 60) + ',' + (.65 + .3 * energy) + ')'; ctx.lineWidth = sz * .009; ctx.lineJoin = 'round'; ctx.stroke(tri);
+    ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,220,212,' + (.45 + .45 * lit) + ')'; ctx.lineWidth = sz * .0035; ctx.stroke(tri);
+    ctx.restore(); ctx.globalCompositeOperation = 'source-over';
+  }
+  requestAnimationFrame(step);
   return Object.assign(c, { st });
 }
 const lvl = (n) => h('span.lvl', null, h('i', { 'aria-hidden': 'true' }, [1, 2, 3, 4, 5].map((i) => h('b' + (i <= n ? '.on' : '')))), `Level ${n}`);
@@ -1068,12 +1049,13 @@ function logView(kind) {
   const pick = (name, opts, cur, set) => h('div.seg.words', { style: 'max-width:620px;margin-bottom:22px' }, opts.map(([k, l]) => h('label', null, h('input', { type: 'radio', name, checked: cur === k, 'data-k': name + '-' + k, onchange() { set(k); render(); } }), l)));
   return [signin ? head(x ? 'Sign-ins' : 'Personnel sign-ins', 'Every attempt to enter. Location is estimated from the IP address.') : head('Executive log', 'Everything that happens: sign-ins, posts, missions, messages, devices and changes. Nobody can edit or clear it.'),
     signin ? x && pick('lr', [['', 'Everyone'], ...Object.entries(ROLE)], logRole, (k) => { logRole = k; }) : pick('lk', Object.entries(KINDS), logKind, (k) => { logKind = k; }),
+    x && h('div.row', { style: 'margin-bottom:16px;gap:12px;align-items:center;flex-wrap:wrap' }, sure('Clear all logs', 'Tap again to wipe everything', (b) => run(b, 'clearLogs', {}, 'Logs cleared')), h('span.small.dim', null, 'Deletes every entry here for good.')),
     logs.rows.length ? h('table.log', null,
-      h('thead', null, h('tr', null, ['Time', 'Who', 'What happened', 'Location', 'Network and device'].map((t) => h('th', { scope: 'col' }, t)))),
+      h('thead', null, h('tr', null, [...['Time', 'Who', 'What happened', 'Location', 'Network and device'], ...(x ? [''] : [])].map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', null, logs.rows.map((e) => h('tr', null,
         h('td', null, h('time', null, when(e.at))), h('td', null, h('b', null, e.who || 'Unknown'), h('small', null, ROLE[e.role])), h('td', null, result(e)),
         h('td', null, place(e), e.lat && e.lon && h('small', null, h('a', { href: `https://www.openstreetmap.org/?mlat=${encodeURIComponent(e.lat)}&mlon=${encodeURIComponent(e.lon)}#map=10/${encodeURIComponent(e.lat)}/${encodeURIComponent(e.lon)}`, target: '_blank', rel: 'noopener' }, 'Show on map'))),
-        h('td', null, e.ip, h('small', null, [e.isp, e.device].filter(Boolean).join(', ')), e.hosting && h('small.amber', null, 'Possible VPN or proxy')))))
+        h('td', null, e.ip, h('small', null, [e.isp, e.device].filter(Boolean).join(', ')), e.hosting && h('small.amber', null, 'Possible VPN or proxy')), x && h('td', { style: 'text-align:right;white-space:nowrap' }, h('button.btn.sm', { type: 'button', title: 'Delete entry', onclick(ev) { run(ev.currentTarget, 'deleteEvent', { id: e.id }, 'Removed'); } }, '✕')))))
     ) : h('div.empty', null, logs.wait ? 'Loading the log' : 'Nothing recorded yet.'),
     logs.more && ready ? h('button.btn', { type: 'button', style: 'margin-top:18px', onclick(e) { e.currentTarget.disabled = true; loadLog(kind, true); } }, 'Show older entries') : null];
 }
