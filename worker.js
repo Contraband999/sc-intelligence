@@ -2,10 +2,10 @@
 // the browser only ever receives what the signed-in person is cleared to see.
 import { DurableObject } from 'cloudflare:workers';
 
-const VERSION = '1.2.6';
+const VERSION = '1.2.7';
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SESSION_MS = { personnel: 24 * HOUR, operator: 12 * HOUR, executive: 4 * HOUR };
-const FAIL_WINDOW = 15 * MIN, FAILS_PER_IP = 6, FAILS_GLOBAL = 60;
+const FAIL_WINDOW = 15 * MIN, FAILS_PER_IP = 3, FAILS_GLOBAL = 60, LOCK_MAX = 6 * HOUR, LOCK_RESET = 6 * HOUR;
 const LOG_KEEP = 90 * DAY, LOG_MAX = 5000, EMAILS_PER_DAY = 100;
 const STATUSES = ['planned', 'active', 'completed', 'cancelled'];
 // Names only. Access is decided by the clearance level, never by this label.
@@ -169,7 +169,7 @@ const RULES = {
   saveMission: [STAFF, 'missions'], deleteMission: [STAFF, 'missions'], decideJoin: [STAFF, 'decide'], saveDebrief: [STAFF, 'debrief'],
   saveAnnouncement: [STAFF, 'announcements'], deleteAnnouncement: [STAFF, 'announcements'],
   savePersonnel: [STAFF, 'personnel'], setMaintenance: [EXEC], events: [STAFF, 'signins'],
-  decideDevice: [EXEC], resetDevices: [EXEC], unlock: [EXEC], demote: [EXEC], setPerms: [EXEC], saveLevel: [EXEC], deleteLevel: [EXEC],
+  decideDevice: [EXEC], resetDevices: [EXEC], unlock: [EXEC], lockCode: [EXEC], demote: [EXEC], setPerms: [EXEC], saveLevel: [EXEC], deleteLevel: [EXEC],
   deletePersonnel: [EXEC], saveOperator: [EXEC], deleteOperator: [EXEC], setLockdown: [EXEC], replyMessage: [EXEC],
   sendPopup: [EXEC], deletePopup: [EXEC], ackPopup: [MEMBERS],
   clearLogs: [EXEC], deleteEvent: [EXEC], setExecCode: [EXEC], setExecIdle: [EXEC], setVpnBlock: [EXEC], backup: [EXEC], restore: [EXEC], setExecName: [EXEC], banIp: [EXEC], unbanIp: [EXEC], endSession: [EXEC],
@@ -399,9 +399,9 @@ export class Core extends DurableObject {
     if (!boss && role !== 'executive' && this.get('ban', net)) { record('blocked network'); this.gateOpen(role, meta); }
 
     this.sql.exec('DELETE FROM fails WHERE at<?', now - FAIL_WINDOW);
-    const mine = this.sql.exec('SELECT COUNT(*) n, MIN(at) first FROM fails WHERE ip=?', net).one();
+    const lock = this.get('lockout', net);
+    if (lock && lock.until > now) throw new Refused(429, `Too many wrong codes. Locked for ${Math.max(1, Math.ceil((lock.until - now) / MIN))} more min.`);
     const everyone = this.sql.exec('SELECT COUNT(*) n FROM fails').one().n;
-    if (mine.n >= FAILS_PER_IP) throw new Refused(429, `Too many wrong codes. Try again in ${Math.max(1, Math.ceil((mine.first + FAIL_WINDOW - now) / MIN))} min.`);
     if (everyone >= FAILS_GLOBAL && !known) throw new Refused(429, 'Sign-in is paused for new devices after many wrong codes. Try again in 15 min.');
 
     if (role === 'executive') {
@@ -417,12 +417,22 @@ export class Core extends DurableObject {
     if (!user || user.disabled) {
       this.sql.exec('INSERT INTO fails VALUES(?,?)', net, now);
       record(user ? 'disabled code' : 'wrong code');
+      // Three wrong codes from a network locks it out, starting at one minute and doubling each time.
+      if (this.sql.exec('SELECT COUNT(*) c FROM fails WHERE ip=?', net).one().c >= FAILS_PER_IP) {
+        const prev = this.get('lockout', net), strikes = ((prev && now - prev.at < LOCK_RESET) ? prev.strikes : 0) + 1;
+        this.put('lockout', net, { until: now + Math.min(LOCK_MAX, MIN * 2 ** (strikes - 1)), strikes, at: now });
+        this.sql.exec('DELETE FROM fails WHERE ip=?', net);
+      }
       throw new Refused(401, 'That code was not accepted.');
     }
     if (role !== 'executive' && user.id !== 'executive') {
       try { this.gateOpen(role, meta); } catch (e) { record('system closed'); throw e; }
       const { id, ...data } = user, why = this.vpnBlocked(role) && !data.allowVpn && !duress && (vpnReason(meta) || (meta.hosting ? 'the connection is a known VPN or server network' : ''));
       if (why) { meta.why = why; record('VPN'); throw new Refused(403, VPN_TEXT, { vpn: true }); }
+      if (!duress && data.locked?.by === 'exec') {
+        if (data.locked.until && data.locked.until <= now) { delete data.locked; this.put(role, id, data); }
+        else { record('code is locked'); throw new Refused(403, data.locked.until ? `This code is locked for ${Math.max(1, Math.ceil((data.locked.until - now) / MIN))} more min.` : 'This code is locked. An executive has to unlock it.'); }
+      }
       if (duress) {
         data.locked = { at: now, duress: true, device: meta.device, ip: meta.ip, place: [meta.city, meta.country].filter(Boolean).join(', ') };
         this.put(role, id, data);
@@ -462,7 +472,7 @@ export class Core extends DurableObject {
     this.sql.exec('INSERT INTO sessions VALUES(?,?,?,?,?,?)', tokenHash, sid, role, user.id, now + SESSION_MS[user.id === 'executive' ? 'executive' : role],
       JSON.stringify({ at: now, ip: meta.ip, device: meta.device, city: meta.city, country: meta.country, duress }));
     record(duress ? 'duress code' : 'granted');
-    if (!duress) this.put('known', role + ':' + device, { at: now });
+    if (!duress) { this.put('known', role + ':' + device, { at: now }); this.del('lockout', net); this.sql.exec('DELETE FROM fails WHERE ip=?', net); }
     return { token, role, name, clearance: user.id === 'executive' ? 5 : role === 'personnel' ? user.clearance : user.level };
   }
 
@@ -885,6 +895,15 @@ export class Core extends DurableObject {
     this.put(role, id, { ...rest, devices: b.newDevice ? [] : u.devices });
     this.endSessions(role, id);
     this.act(me, meta, 'code_unlocked', 'Code unlocked', `${u.name}, ${b.newDevice ? 'next device needs approval' : 'same device as before'}`);
+    this.ping();
+  }
+  do_lockCode(me, b, meta) {
+    const { role, id, u } = this.account(me, b);
+    const mins = Number(b.minutes) > 0 ? Math.min(Math.floor(Number(b.minutes)), 60 * 24 * 30) : 0;
+    u.locked = { at: Date.now(), by: 'exec', until: mins ? Date.now() + mins * MIN : null };
+    this.put(role, id, u);
+    this.endSessions(role, id);
+    this.act(me, meta, null, 'Locked a code', `${u.name}${mins ? ` for ${mins} min` : ' until unlocked'}`);
     this.ping();
   }
   do_resetDevices(me, b, meta) {

@@ -262,7 +262,7 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 <dialog id="pop" aria-labelledby="popT"></dialog>
 <script>
 'use strict';
-const VERSION = '1.2.6';
+const VERSION = '1.2.7';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
 const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
@@ -634,6 +634,7 @@ function tabs() {
     x && ['bindings', 'Device bindings', bindings, pending(data.personnel) + pending(data.operators), 'People'],
     can.message && ['messages', x ? 'Messages to you' : 'Message executive admin', messages, data.unread, 'People'],
     !x && p.signins && ['signins', 'Personnel sign-ins', () => logView('signin')],
+    !x && ['info', 'Guide', () => infoView(), 0],
     x && ['perms', 'What each level can do', permissions, 0, 'Control'],
     x && ['alerts', 'Email alerts', alerts, 0, 'Control'],
     x && ['system', 'Lockdown and security', system, 0, 'Control'],
@@ -647,6 +648,7 @@ function enter() {
 }
 function render() {
   if (!data || !$('#app')) return;
+  if (justEntered && data.me.role !== 'executive' && !data.me.boss) { try { if (!localStorage.getItem('sci.seen.' + data.me.role)) { tab = 'info'; localStorage.setItem('sci.seen.' + data.me.role, '1'); } } catch (e) { /* storage off */ } }
   const all = tabs(), cur = all.find((t) => t[0] === tab) || all[0], me = data.me;
   tab = cur?.[0] || '';
   // Keep whatever is being typed in place while live updates redraw the page.
@@ -801,6 +803,28 @@ function askChatAs(then) {
     h('p.hint', null, 'You are asked again after 30 quiet minutes. You can change it any time next to the message box.'), h('div.end', null, h('button.btn.quiet', { type: 'button', onclick() { d.close(); } }, 'Cancel'))));
   d.showModal();
 }
+function infoView() {
+  const me = data.me, op = me.role === 'operator', lv = op ? me.level : me.clearance;
+  const card = (title, ...body) => h('div.file', { style: 'padding:18px 20px;margin-top:14px' }, h('h3', { style: 'margin-bottom:8px' }, title), ...body);
+  const para = (t) => h('p', { style: 'margin:6px 0;color:var(--dim);line-height:1.6' }, t);
+  const li = (label, text) => h('li', { style: 'margin:5px 0' }, h('b', null, label), ' — ' + text);
+  return [head('Welcome to SC Intelligence', op ? 'Your operator guide. Open it any time from the Guide tab.' : 'Your personnel guide. Open it any time from the Guide tab.'),
+    card('What this is', para('SC Intelligence is where you receive missions and announcements, take part in operations, and reach the people running them. Everything you send goes only to the people meant to see it.')),
+    card(op ? 'Your operator menu' : 'Your menu', h('ul', { style: 'margin:6px 0 0 18px;color:var(--dim)' }, [
+      me.can.missions && li('Missions', 'Jobs you can see and join. Levels 3 to 5 are required, and missing one can cost you your level.'),
+      me.can.announcements && li('Announcements', 'Notices to read and acknowledge. You can privately ask the operator who posted one.'),
+      me.can.chatRead && li('Main chat', 'The shared group chat. Personnel show green, operators yellow, the executive red.'),
+      me.can.message && li(op ? 'Messages to you' : 'Message executive admin', op ? 'A private line with personnel and the executive.' : 'A private line to the executive. No other personnel can see it.'),
+      op && me.powers.personnel && li('Personnel', 'Add and manage personnel codes, within the clearance limit you were given.'),
+      op && me.powers.signins && li('Personnel sign-ins', 'The record of personnel sign-in attempts.'),
+    ].filter(Boolean))),
+    card('Your clearance', op
+      ? para('You are operator level ' + lv + '. Your level decides what you can post and manage, and the executive sets exactly what each level can do.')
+      : para('You are clearance level ' + lv + '. You see missions and announcements marked level ' + lv + ' and below. Anything marked higher stays hidden.'),
+      lv < 5 ? para(op ? 'Higher levels, up to 5, can post higher mission levels and manage more. Only the executive can raise you.' : 'Higher clearances (' + (lv + 1) + ' to 5) unlock content meant for them. Only the executive can raise your clearance.') : para('You are at the top level.')),
+    card('Add it to your home screen', para('On iPhone: open this page in Safari, tap the Share button, then "Add to Home Screen". On Android or a computer: open it in Chrome and choose "Install" or "Add to Home screen" from the menu.'),
+      para('Once it is on your home screen it opens full-screen like a real app, and your phone can alert you when a new mission or announcement arrives.'))];
+}
 function chat() {
   const me = data.me, k = 'chat', staff = me.role !== 'personnel' || me.boss, as = chatAs(), show = staff && (!me.canHide || !!as?.show);
   const post = async () => {
@@ -891,6 +915,10 @@ function accountForm(kind, u) {
     h('div', null, data.me.role === 'executive' && check('bind', 'Lock the code to one device', 'You approve the first device they use. Any other device locks the code until you unlock it.', u ? u.bind : true),
       data.me.role === 'executive' && check('allowVpn', 'Let them in with a VPN', 'For someone who is blocked by mistake, for example while travelling.', u?.allowVpn),
       u && (data.me.powers.disable ? check : (n, l, t, on) => on && h('input', { type: 'hidden', name: n, value: 'on' }))('disabled', 'Disable access', 'Signs them out and blocks the code until this is turned off.', u.disabled)),
+    u && data.me.role === 'executive' && h('div', { style: 'margin-top:4px' }, h('p.hint', { style: 'margin-bottom:8px' }, u.locked ? (u.locked.until ? 'This code is locked for a set time.' : u.locked.duress ? 'Locked after a duress sign-in.' : u.locked.by === 'exec' ? 'Locked until you unlock it.' : 'Locked because it was used on another device.') : 'Lock this code to stop it signing in, for a while or until you unlock it.'),
+      h('div.row', { style: 'gap:8px;flex-wrap:wrap' }, u.locked
+        ? sure('Unlock', 'Tap again to unlock', (b) => run(b, 'unlock', { role: kind, id: u.id }, u.name + ' unlocked'), '.go')
+        : [['Lock until I unlock', 0], ['Lock 1 hour', 60], ['Lock 1 day', 1440]].map(([l, m]) => sure(l, 'Tap again', (b) => run(b, 'lockCode', { role: kind, id: u.id, minutes: m }, u.name + ' locked'))))),
   ], async (f) => {
     await api(op ? 'saveOperator' : 'savePersonnel', { id: u?.id, name: f.get('name'), code: f.get('code') || '', duress: f.get('duress') || '', noDuress: f.has('noDuress'), custom: f.has('custom') ? f.get('custom') : undefined, allowVpn: f.has('allowVpn'), bind: f.has('bind'), disabled: f.has('disabled'),
       ...(op ? { level: Number(f.get('level')), extra: f.getAll('extra') } : { clearance: Number(f.get('clearance')) || u?.clearance || 1 }) });
@@ -927,7 +955,7 @@ function bindings() {
   const who = (k, u) => h('div.row', { style: 'gap:2px 12px' }, h('b', null, u.name), h('span.small.dim', null, ROLE[k]), tagOf(u, k === 'operator' ? u.level : u.clearance), codeTag(u));
   return [head('Device bindings', 'Each code works on one device only. You approve the first one; any other device locks the code until you unlock it.'),
     locked.length ? h('section', null, h('h2', null, 'Locked'), h('div.stack', null, locked.map(([k, u]) => h('div.notice.hot.row', null,
-      h('div.grow', { style: 'min-width:230px' }, who(k, u), h('div', null, u.locked.duress ? 'Used their duress code and may be in trouble' : 'Code used on another device'), h('div.small', null, `${u.locked.device}, ${where(u.locked)}, ${when(u.locked.at)}`)),
+      h('div.grow', { style: 'min-width:230px' }, who(k, u), h('div', null, u.locked.duress ? 'Used their duress code and may be in trouble' : u.locked.by === 'exec' ? (u.locked.until ? 'Locked by you for a set time' : 'Locked by you until you unlock it') : 'Code used on another device'), h('div.small', null, `${u.locked.device}, ${where(u.locked)}, ${when(u.locked.at)}`)),
       sure('Unlock for a new device', 'Tap again: next device needs approval', unlock(k, u, true)), sure('Unlock', 'Tap again to unlock', unlock(k, u), '.go'))))) : null,
     wait.length ? h('section', null, h('h2', null, 'Waiting for you'), h('div.stack', null, wait.map(([k, u, d]) => h('div.notice.row', null,
       h('div.grow', { style: 'min-width:230px' }, who(k, u), h('div.small', null, `${d.name}, ${where(d)}, ${when(d.at)}`)),
