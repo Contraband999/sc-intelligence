@@ -2,7 +2,7 @@
 // the browser only ever receives what the signed-in person is cleared to see.
 import { DurableObject } from 'cloudflare:workers';
 
-const VERSION = '1.2.3';
+const VERSION = '1.2.4';
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SESSION_MS = { personnel: 24 * HOUR, operator: 12 * HOUR, executive: 4 * HOUR };
 const FAIL_WINDOW = 15 * MIN, FAILS_PER_IP = 6, FAILS_GLOBAL = 60;
@@ -14,12 +14,12 @@ const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
 // reach and missionMax are the highest clearance and mission level they can work with.
 const POWERS = {
   reach: [2, 3, 4, 5, 5], missionMax: [2, 3, 4, 5, 5], announcements: [1, 1, 1, 1, 1], missions: [1, 1, 1, 1, 1], editOthers: [0, 0, 0, 1, 1],
-  signins: [0, 0, 1, 1, 1], chatNames: [0, 0, 1, 1, 1], chatDelete: [0, 0, 1, 1, 1], maintenance: [0, 0, 0, 1, 1], personnel: [0, 0, 0, 1, 1], addCodes: [0, 0, 0, 0, 1], idle: [15, 15, 15, 15, 15],
+  signins: [0, 0, 1, 1, 1], chatNames: [0, 0, 1, 1, 1], chatDelete: [0, 0, 1, 1, 1], personnel: [0, 0, 0, 1, 1], addCodes: [0, 0, 0, 0, 1], grant: [2, 3, 4, 5, 5], idle: [15, 15, 15, 15, 15],
   chatHide: [1, 1, 1, 1, 1], chatLevels: [0, 0, 1, 1, 1], chatHistory: [1, 1, 1, 1, 1],
   undisclosed: [1, 1, 1, 1, 1], pin: [0, 1, 1, 1, 1], receipts: [1, 1, 1, 1, 1], answer: [1, 1, 1, 1, 1], decide: [1, 1, 1, 1, 1], debrief: [1, 1, 1, 1, 1], join: [1, 1, 1, 1, 1], participants: [0, 1, 1, 1, 1],
   chatRead: [1, 1, 1, 1, 1], chatWrite: [1, 1, 1, 1, 1], message: [1, 1, 1, 1, 1], setClearance: [0, 0, 0, 1, 1], disable: [0, 0, 0, 1, 1],
 };
-const NUMERIC = ['reach', 'missionMax', 'idle'];
+const NUMERIC = ['reach', 'missionMax', 'grant', 'idle'];
 const IDLE = [0, 2, 5, 10, 15, 30, 60, 120]; // minutes without activity before signing out; 0 is never
 const idleOf = (v) => { if (!IDLE.includes(Number(v))) throw new Refused(400, 'Choose one of the listed times.'); return Number(v); };
 // What each clearance level may do, until an executive changes it. Index 0 is level 1.
@@ -164,11 +164,11 @@ const MEMBERS = ['personnel', 'operator'];
 const RULES = {
   sync: [ALL], signOut: [ALL], switchView: [ALL], seenMessages: [ALL], sendMessage: [['personnel', 'operator'], null, 'message'],
   joinMission: [['personnel', 'operator'], null, 'missions'], leaveMission: [['personnel', 'operator'], null, 'missions'],
-  sendChat: [ALL, null, 'chatWrite'], deleteChat: [ALL, null, 'chatDelete'],
+  sendChat: [ALL, null, 'chatWrite'], deleteChat: [ALL, null, 'chatDelete'], clearChat: [ALL, null, 'chatDelete'],
   ackAnnouncement: [['personnel'], null, 'announcements'], askPublisher: [['personnel'], null, 'ask'], answerAsk: [STAFF, 'answer'], seenAsks: [ALL],
   saveMission: [STAFF, 'missions'], deleteMission: [STAFF, 'missions'], decideJoin: [STAFF, 'decide'], saveDebrief: [STAFF, 'debrief'],
   saveAnnouncement: [STAFF, 'announcements'], deleteAnnouncement: [STAFF, 'announcements'],
-  savePersonnel: [STAFF, 'personnel'], setMaintenance: [STAFF, 'maintenance'], events: [STAFF, 'signins'],
+  savePersonnel: [STAFF, 'personnel'], setMaintenance: [EXEC], events: [STAFF, 'signins'],
   decideDevice: [EXEC], resetDevices: [EXEC], unlock: [EXEC], demote: [EXEC], setPerms: [EXEC], saveLevel: [EXEC], deleteLevel: [EXEC],
   deletePersonnel: [EXEC], saveOperator: [EXEC], deleteOperator: [EXEC], setLockdown: [EXEC], replyMessage: [EXEC],
   sendPopup: [EXEC], deletePopup: [EXEC], ackPopup: [MEMBERS],
@@ -598,7 +598,7 @@ export class Core extends DurableObject {
       const mine = c.uid === me.uid && (c.role === me.role || c.uid === 'executive'), staff = c.role !== 'personnel', u = c.role === 'executive' ? { name: this.execName() } : this.get(c.role, c.uid);
       const see = exec || mine || (staff ? !!c.shown : names);
       return { id: c.id, at: c.at, body: c.body, mine, role: c.role, name: see ? u?.name || c.name : null, ...(see && c.role !== 'executive' && (exec || levels) ? { level: u?.level || u?.clearance } : {}),
-        ...((exec || mine) && staff && !c.shown ? { hidden: true } : {}), ...(del ? { canDelete: true } : {}) };
+        ...((exec || mine) && staff && !c.shown ? { hidden: true } : {}), ...(del && (exec || c.role !== 'executive') ? { canDelete: true } : {}) };
     });
   }
   thread(id) {
@@ -698,8 +698,16 @@ export class Core extends DurableObject {
   do_deleteChat(me, b, meta) {
     const c = this.sql.exec('SELECT * FROM chat WHERE id=?', Number(b.id) || 0).toArray()[0];
     if (!c) return;
+    if (c.role === 'executive' && me.role !== 'executive') throw new Refused(403, 'Only an executive can delete executive messages.');
     this.sql.exec('DELETE FROM chat WHERE id=?', c.id);
     this.act(me, meta, 'chat_delete', 'Deleted a main chat message', `${c.name}: ${c.body}`);
+    this.ping();
+  }
+  do_clearChat(me, b, meta) {
+    // Executives clear the whole chat; operators clear everything except executive messages.
+    if (me.role === 'executive') this.sql.exec('DELETE FROM chat');
+    else this.sql.exec("DELETE FROM chat WHERE role!='executive'");
+    this.act(me, meta, 'chat_delete', 'Cleared the main chat', me.role === 'executive' ? 'Every message' : 'Every message except the executive\'s');
     this.ping();
   }
   announcementFor(me, id) {
@@ -806,8 +814,9 @@ export class Core extends DurableObject {
     if (b.id && !old) throw new Refused(404, 'That account no longer exists.');
     if (!old && !codeHash) throw new Refused(400, 'The access code is empty.');
     if ((codeHash || duressHash || b.noDuress) && !this.power(me, 'addCodes')) throw new Refused(403, 'Your operator level cannot add or change access codes.');
-    const reach = this.power(me, 'reach');
-    if (role === 'personnel' && (fields.clearance > reach || old?.clearance > reach)) throw new Refused(403, `Your operator level can only manage personnel up to clearance ${reach}.`);
+    const reach = this.power(me, 'reach'), grant = this.power(me, 'grant');
+    if (role === 'personnel' && old?.clearance > reach) throw new Refused(403, `Your operator level can only manage personnel up to clearance ${reach}.`);
+    if (role === 'personnel' && fields.clearance > grant) throw new Refused(403, `Your operator level can only grant clearance up to ${grant}.`);
     if (role === 'personnel' && !this.power(me, 'setClearance') && fields.clearance !== (old?.clearance || 1)) throw new Refused(403, old ? 'Your operator level cannot change clearance.' : 'Your operator level can only add people at clearance 1.');
     if (!!b.disabled !== !!old?.disabled && !this.power(me, 'disable')) throw new Refused(403, 'Your operator level cannot disable or restore access.');
     // Only executives can switch the device check off.

@@ -262,7 +262,7 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 <dialog id="pop" aria-labelledby="popT"></dialog>
 <script>
 'use strict';
-const VERSION = '1.2.3';
+const VERSION = '1.2.4';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
 const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
@@ -306,10 +306,10 @@ const POWER_GROUPS = {
     personnel: ['Open the Personnel page', 'See the list of people and change nicknames. The four below need this one.'],
     addCodes: ['Add people and change codes', 'Create new access codes, replace old ones and set duress codes.'],
     setClearance: ['Change clearance', 'Raise or lower someone, up to their own clearance limit. Without this, people they add start at level 1.'],
+    grant: ['Highest clearance they can grant', 'The top clearance level this operator can give someone when adding or changing a personnel code. Needs Change clearance, and can be set lower than their own clearance reach.'],
     disable: ['Disable or restore access', 'Shut someone out without deleting them.'],
     signins: ['See personnel sign-ins', 'Time, IP address, approximate location and device of every attempt.'],
   },
-  'System': { maintenance: ['Start and end maintenance', 'Closes the whole site to personnel while it is on.'] },
 };
 const PERM_GROUPS = {
   'Limits': { idle: ['Sign out when idle', 'How long the screen can sit untouched before they have to enter their code again.'] },
@@ -338,7 +338,7 @@ const PERM_GROUPS = {
     message: ['Message you privately', 'The Message executive admin page.'],
   },
 };
-const POWERS = Object.assign({}, ...Object.values(POWER_GROUPS)), NUMBERS = ['reach', 'missionMax', 'idle'];
+const POWERS = Object.assign({}, ...Object.values(POWER_GROUPS)), NUMBERS = ['reach', 'missionMax', 'grant', 'idle'];
 
 /* ── small helpers ── */
 const $ = (s, r = document) => r.querySelector(s);
@@ -383,71 +383,67 @@ function emblem(lit) {
   });
   return svg;
 }
-// The entrance: one flat, solid triangle alive with a web of red light. It is not interactive —
-// it only answers typing, a wrong code and a successful sign-in.
+// The entrance: a clean solid triangle with luminous rings and points orbiting around it.
+// Not interactive — it only answers typing, a wrong code and a successful sign-in.
 function spinner() {
   const c = h('canvas.tri', { 'aria-hidden': 'true' });
   const st = { lit: 0, busy: false, open: false, seen: false, kick() {}, deny() {} };
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   let ctx = null; try { ctx = c.getContext('2d'); } catch { /* no canvas */ }
   if (!ctx) { const e = emblem(5); e.classList.add('tri', 'still'); return Object.assign(e, { st }); }
-  const V = [[.5, .06], [.066, .92], [.934, .92]];
-  const ar = (a, b, q) => (b[0] - a[0]) * (q[1] - a[1]) - (q[0] - a[0]) * (b[1] - a[1]);
-  const A0 = ar(V[0], V[1], V[2]);
-  const inside = (x, y) => { const q = [x, y], a = ar(V[0], V[1], q) / A0, b = ar(V[1], V[2], q) / A0, d = ar(V[2], V[0], q) / A0; return a >= 0 && b >= 0 && d >= 0; };
-  const cxr = (V[0][0] + V[1][0] + V[2][0]) / 3, cyr = (V[0][1] + V[1][1] + V[2][1]) / 3;
-  const rnd = (a, b) => a + Math.random() * (b - a), N = 22, node = [];
-  while (node.length < N) { const x = rnd(.08, .92), y = rnd(.1, .92); if (inside(x, y)) node.push({ x, y, vx: rnd(-1, 1) * .016, vy: rnd(-1, 1) * .016, s: rnd(.4, 1), tw: Math.random() * 6.28 }); }
-  const pulse = Array.from({ length: 6 }, () => ({ a: 0 | rnd(0, N), b: 0 | rnd(0, N), t: Math.random() }));
-  let energy = .12, flash = 0, sweep = 0, shake = 0, last = performance.now(), dpr = Math.min(2, devicePixelRatio || 1);
-  st.kick = () => { energy = Math.min(1.7, energy + .45); };
-  st.deny = () => { flash = 1; shake = 1; };
+  const V = [[.5, .26], [.26, .70], [.74, .70]];
+  const cx = (V[0][0] + V[1][0] + V[2][0]) / 3, cy = (V[0][1] + V[1][1] + V[2][1]) / 3;
+  const rings = [{ r: .33, sp: .5, seg: 3 }, { r: .38, sp: -.34, seg: 2 }, { r: .43, sp: .22, seg: 5 }];
+  const dots = [{ r: .32, sp: .7 }, { r: .36, sp: -.5 }, { r: .40, sp: .4 }, { r: .44, sp: -.3 }].map((d, i) => ({ ...d, a: i * 1.7 }));
+  let energy = .2, flash = 0, lit = 0, spin = 0, last = performance.now(), dpr = Math.min(2, devicePixelRatio || 1);
+  st.kick = () => { energy = Math.min(1.8, energy + .5); };
+  st.deny = () => { flash = 1; };
   function step(now) {
     if (!c.isConnected) { if (st.seen) return; requestAnimationFrame(step); return; }
     st.seen = true;
     const dt = Math.min(.05, (now - last) / 1000); last = now;
-    const aim = st.open ? 1.6 : st.busy ? .9 : st.lit ? .5 : .12;
+    const aim = st.open ? 1.8 : st.busy ? 1 : st.lit ? .55 : .2;
     energy += (aim - energy) * (1 - Math.exp(-2.6 * dt));
     flash += (0 - flash) * (1 - Math.exp(-2.3 * dt));
-    shake += (0 - shake) * (1 - Math.exp(-3 * dt));
-    if (!calm) sweep += dt * (.2 + energy * .5);
+    lit += ((st.open ? 1 : Math.min(1, st.lit / 5)) - lit) * (1 - Math.exp(-6 * dt));
+    if (!calm) spin += dt * (.3 + energy);
     const sz = Math.max(2, Math.round(c.clientWidth * dpr)); if (c.width !== sz) { c.width = sz; c.height = sz; }
-    paint(sz, dt, now / 1000); requestAnimationFrame(step);
+    paint(sz); requestAnimationFrame(step);
   }
-  function paint(sz, dt) {
-    const spd = calm ? 0 : (.1 + energy) * dt * 7;
-    for (const n of node) { n.x += n.vx * spd; n.y += n.vy * spd; n.tw += dt * 3;
-      if (!inside(n.x, n.y)) { n.x -= n.vx * spd; n.y -= n.vy * spd; n.vx = -n.vx + (cxr - n.x) * .003; n.vy = -n.vy + (cyr - n.y) * .003; } }
+  function paint(sz) {
     ctx.clearRect(0, 0, sz, sz);
-    ctx.save(); ctx.translate(shake * 8 * (Math.random() - .5), 0);
-    const P = (p) => [p[0] * sz, p[1] * sz], tri = new Path2D(), v0 = P(V[0]), v1 = P(V[1]), v2 = P(V[2]);
+    const col = (a) => 'rgba(255,' + (42 + flash * 120) + ',' + (58 + flash * 90) + ',' + a + ')';
+    const CX = cx * sz, CY = cy * sz;
+    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    for (const rg of rings) {
+      const R = rg.r * sz, base = spin * rg.sp, span = (Math.PI * 2 / rg.seg) * .62;
+      ctx.shadowColor = col(1); ctx.shadowBlur = sz * .02 * (1 + energy);
+      for (let k = 0; k < rg.seg; k++) {
+        const a0 = base + k * (Math.PI * 2 / rg.seg);
+        ctx.strokeStyle = col(.2 + .3 * energy); ctx.lineWidth = sz * .01; ctx.beginPath(); ctx.arc(CX, CY, R, a0, a0 + span); ctx.stroke();
+        ctx.strokeStyle = col(.5 + .4 * energy); ctx.lineWidth = sz * .0035; ctx.beginPath(); ctx.arc(CX, CY, R, a0, a0 + span); ctx.stroke();
+      }
+    }
+    ctx.shadowBlur = 0;
+    for (const d of dots) {
+      const a = d.a + spin * d.sp, R = d.r * sz, x = CX + Math.cos(a) * R, y = CY + Math.sin(a) * R;
+      ctx.strokeStyle = col(.35 + .4 * energy); ctx.lineWidth = sz * .004; ctx.beginPath(); ctx.arc(CX, CY, R, a - .3, a); ctx.stroke();
+      const g = ctx.createRadialGradient(x, y, 0, x, y, sz * .03); g.addColorStop(0, col(.95)); g.addColorStop(1, col(0));
+      ctx.fillStyle = g; ctx.fillRect(x - sz * .03, y - sz * .03, sz * .06, sz * .06);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    const tri = new Path2D(), P = (p) => [p[0] * sz, p[1] * sz], v0 = P(V[0]), v1 = P(V[1]), v2 = P(V[2]);
     tri.moveTo(v0[0], v0[1]); tri.lineTo(v1[0], v1[1]); tri.lineTo(v2[0], v2[1]); tri.closePath();
-    const lit = st.open ? 1 : Math.min(1, st.lit / 5);
-    const g = ctx.createLinearGradient(0, 0, 0, sz); g.addColorStop(0, '#32060f'); g.addColorStop(1, '#100207'); ctx.fillStyle = g; ctx.fill(tri);
-    ctx.save(); ctx.clip(tri);
-    const ig = ctx.createRadialGradient(sz * .5, sz * .62, 0, sz * .5, sz * .62, sz * .6);
-    const e2 = .18 + energy * .5 + flash * .4; ig.addColorStop(0, 'rgba(255,40,64,' + (.18 + e2 * .25) + ')'); ig.addColorStop(1, 'rgba(255,20,44,0)');
-    ctx.fillStyle = ig; ctx.fillRect(0, 0, sz, sz);
+    const fill = ctx.createLinearGradient(0, v0[1], 0, v1[1]); fill.addColorStop(0, '#34060f'); fill.addColorStop(1, '#120308');
+    ctx.fillStyle = fill; ctx.fill(tri);
+    ctx.save(); ctx.clip(tri); ctx.globalCompositeOperation = 'lighter';
+    const cg = ctx.createRadialGradient(CX, CY, 0, CX, CY, sz * .22); cg.addColorStop(0, col(.2 + .4 * energy + .3 * lit)); cg.addColorStop(1, col(0));
+    ctx.fillStyle = cg; ctx.fillRect(0, 0, sz, sz); ctx.restore();
     ctx.globalCompositeOperation = 'lighter';
-    const col = (al) => 'rgba(255,' + (40 + flash * 120) + ',' + (56 + flash * 90) + ',' + al + ')';
-    for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
-      const a = node[i], b = node[j], dx = (a.x - b.x) * sz, dy = (a.y - b.y) * sz, d = Math.hypot(dx, dy), m = sz * .32;
-      if (d < m) { const al = (1 - d / m) * (.08 + energy * .5), A = P([a.x, a.y]), B = P([b.x, b.y]);
-        ctx.strokeStyle = col(al * .45); ctx.lineWidth = sz * .013; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke();
-        ctx.strokeStyle = col(al); ctx.lineWidth = sz * .0035; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); } }
-    for (const p of pulse) { p.t += dt * (.12 + energy * .7); if (p.t >= 1) { p.t = 0; p.a = p.b; p.b = 0 | rnd(0, N); }
-      const a = node[p.a], b = node[p.b], x = (a.x + (b.x - a.x) * p.t) * sz, y = (a.y + (b.y - a.y) * p.t) * sz, r = sz * .045;
-      const pg = ctx.createRadialGradient(x, y, 0, x, y, r); pg.addColorStop(0, col(.9)); pg.addColorStop(1, col(0)); ctx.fillStyle = pg; ctx.fillRect(x - r, y - r, r * 2, r * 2); }
-    for (const n of node) { const x = n.x * sz, y = n.y * sz, r = sz * (.008 + .012 * n.s) * (1 + energy * .4) * (.8 + .2 * Math.sin(n.tw));
-      const ng = ctx.createRadialGradient(x, y, 0, x, y, r * 3.5); ng.addColorStop(0, col(.85)); ng.addColorStop(1, col(0)); ctx.fillStyle = ng; ctx.fillRect(x - r * 3.5, y - r * 3.5, r * 7, r * 7); }
-    if (!calm) { const sy = (Math.sin(sweep) * .5 + .5) * sz, sg = ctx.createLinearGradient(0, sy - sz * .2, 0, sy + sz * .2);
-      sg.addColorStop(0, col(0)); sg.addColorStop(.5, col(.05 + energy * .08)); sg.addColorStop(1, col(0)); ctx.fillStyle = sg; ctx.fillRect(0, sy - sz * .2, sz, sz * .4); }
-    ctx.restore();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.shadowColor = col(1); ctx.shadowBlur = sz * (.025 + .05 * energy + .05 * lit);
-    ctx.strokeStyle = 'rgba(255,' + (70 + lit * 70) + ',' + (80 + lit * 60) + ',' + (.65 + .3 * energy) + ')'; ctx.lineWidth = sz * .009; ctx.lineJoin = 'round'; ctx.stroke(tri);
-    ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,220,212,' + (.45 + .45 * lit) + ')'; ctx.lineWidth = sz * .0035; ctx.stroke(tri);
-    ctx.restore(); ctx.globalCompositeOperation = 'source-over';
+    ctx.shadowColor = col(1); ctx.shadowBlur = sz * (.02 + .05 * energy + .05 * lit);
+    ctx.strokeStyle = 'rgba(255,' + (70 + lit * 70) + ',' + (80 + lit * 60) + ',' + (.7 + .3 * energy) + ')'; ctx.lineWidth = sz * .012; ctx.lineJoin = 'round'; ctx.stroke(tri);
+    ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,225,218,' + (.5 + .45 * lit) + ')'; ctx.lineWidth = sz * .004; ctx.stroke(tri);
+    ctx.globalCompositeOperation = 'source-over';
   }
   requestAnimationFrame(step);
   return Object.assign(c, { st });
@@ -636,7 +632,7 @@ function tabs() {
     !x && p.signins && ['signins', 'Personnel sign-ins', () => logView('signin')],
     x && ['perms', 'What each level can do', permissions, 0, 'Control'],
     x && ['alerts', 'Email alerts', alerts, 0, 'Control'],
-    (x || p.maintenance) && ['system', x ? 'Lockdown and security' : 'Maintenance', system, 0, 'Control'],
+    x && ['system', 'Lockdown and security', system, 0, 'Control'],
     x && ['execlog', 'Executive log', () => logView(logKind), 0, 'Control'],
   ].filter(Boolean);
 }
@@ -688,7 +684,7 @@ function openForm(title, fields, save, submit) {
 const field = (label, hint, input) => h('label.field', null, label, input, hint && h('small', null, hint));
 const check = (name, label, hint, on, value) => h('label.check', null, h('input', { type: 'checkbox', name, value: value || 'on', checked: !!on }), h('span', null, label, hint && h('small', null, hint)));
 const choose = (legend, name, opts, cur, hint, cls = '') => h('fieldset', null, h('legend', null, legend), h('div.seg' + cls, null, opts.map(([v, l]) => h('label', null, h('input', { type: 'radio', name, value: v, checked: String(v) === String(cur) }), l))), hint && h('p.hint', { style: 'margin-top:6px' }, hint));
-const levelPick = (cur, hint) => choose('Clearance level', 'clearance', [1, 2, 3, 4, 5].filter((n) => n <= data.me.powers.reach).map((n) => [n, String(n)]), cur, hint);
+const levelPick = (cur, hint, cap = data.me.powers.reach) => choose('Clearance level', 'clearance', [1, 2, 3, 4, 5].filter((n) => n <= cap).map((n) => [n, String(n)]), cur, hint);
 const labelPick = (cur) => choose('Classification', 'label', LABELS.map((l) => [l, l]), cur || LABELS[0], 'A name shown on the file. It does not change who can open it.', '.words');
 const namePick = (cur, kind) => data.me.role !== 'executive' && !data.me.powers.undisclosed && cur !== false ? null : data.me.role === 'executive'
   ? choose('Posted by', 'disclose', [['yes', 'Executive'], ['no', 'Unknown operator']], cur === false ? 'no' : 'yes')
@@ -813,6 +809,7 @@ function chat() {
     h('div.row.small', { style: 'gap:3px 9px;margin-bottom:4px' }, h('span.role.' + c.role, null, ROLE[c.role]), c.name && h('b', null, c.name), c.level && lvl(c.level), c.mine && h('span.dim', null, 'You'), c.hidden && h('span.dim', null, c.mine ? 'Name hidden' : 'Name hidden from others')),
     h('div.pre', null, c.body), h('div.row', { style: 'gap:10px' }, h('small', null, when(c.at)), c.canDelete && sure('Delete', 'Tap again', (b) => run(b, 'deleteChat', { id: c.id }, 'Message deleted'), '.quiet')));
   return [head('Main chat', me.role === 'personnel' && !me.boss ? 'Others see you as Personnel. Executives and some levels can also see your name.' : 'Personnel are green, operators yellow and executives red.'),
+    (me.role === 'executive' || me.powers.chatDelete) && data.chat.length ? h('div.row', { style: 'margin:-6px 0 14px;gap:12px;align-items:center;flex-wrap:wrap' }, sure(me.role === 'executive' ? 'Clear entire chat' : 'Clear chat', 'Tap again to clear', (b) => run(b, 'clearChat', {}, 'Chat cleared'), '.quiet'), me.role !== 'executive' && h('span.small.dim', null, 'Executive messages stay.')) : null,
     h('div.chat.solo', null, h('div.talk', null,
       h('div.flow', null, data.chat.length ? data.chat.map(line) : h('p.dim', null, 'Nobody has written anything yet.')),
       me.can.chatWrite ? [staff && h('div.row.small.as', null, h('span', null, 'Posting as '), h('span.role.' + (me.boss || me.role === 'executive' ? 'executive' : 'operator'), null, me.boss || me.role === 'executive' ? 'Executive' : 'Operator'), show ? h('b', null, me.chatName) : h('span.dim', null, as ? 'Name hidden' : 'You will be asked'), me.canHide && h('button.small.link', { type: 'button', onclick() { askChatAs(); } }, 'Change')),
@@ -883,7 +880,7 @@ function accountForm(kind, u) {
     data.me.powers.addCodes && h('div', null, field(u ? 'New access code' : 'Access code', null, code), h('div.row', { style: 'margin-top:9px;justify-content:space-between' }, h('span.hint.grow', null, data.me.role === 'executive' ? 'You can look it up later in Device bindings. Nobody else can.' : 'Save it now. Only executives can see it later.'), h('button.btn.sm', { type: 'button', onclick() { code.value = makeCode(); } }, 'Make one'))),
     data.me.powers.addCodes && h('div', null, field('Duress code', u?.hasDuress ? 'One is set. Type a new one to replace it.' : 'Optional. If someone forces them to sign in, they type this instead. It looks normal, but shows only level 1, locks their real code and alerts you.', h('input', { name: 'duress', maxlength: 64, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' })), u?.hasDuress && check('noDuress', 'Remove the duress code')),
     op ? choose('Operator level', 'level', [1, 2, 3, 4, 5].map((n) => [n, String(n)]), u?.level || 1, 'What each level can do is set on the Permissions page.')
-      : data.me.powers.setClearance && levelPick(u?.clearance || 1, 'They see missions and announcements at this level and below.'),
+      : data.me.powers.setClearance && levelPick(u?.clearance || 1, 'They see missions and announcements at this level and below. You can only hand out up to your granting limit.', data.me.powers.grant),
     data.levels?.some((l) => l.role === kind) && field('Custom level', 'Replaces the number above with the custom level and its permissions.', h('select', { name: 'custom' }, h('option', { value: '' }, 'None, use the number above'), data.levels.filter((l) => l.role === kind).map((l) => h('option', { value: l.id, selected: u?.custom === l.id }, `${l.name} (ranks as level ${l.rank})`)))),
     op && h('details', { open: !!u?.extra?.length }, h('summary', null, 'Extra permissions for this operator'), h('p.hint', null, 'Switched on here, they can do it whatever their level is.'), Object.entries(POWERS).filter(([p]) => !NUMBERS.includes(p)).map(([p, [l, t]]) => check('extra', l, t, u?.extra?.includes(p), p))),
     h('div', null, data.me.role === 'executive' && check('bind', 'Lock the code to one device', 'You approve the first device they use. Any other device locks the code until you unlock it.', u ? u.bind : true),
@@ -899,7 +896,7 @@ function approveForm(kind, u, d) {
   openForm('Approve device', [
     h('p', null, `${d.name}, ${d.place || 'unknown location'}, IP address ${d.ip}. Waiting since ${when(d.at)}.`),
     field('Nickname', null, h('input', { name: 'name', maxlength: 60, required: true, value: u.name })),
-    kind === 'personnel' && levelPick(u.clearance, 'The access this person gets.'),
+    kind === 'personnel' && levelPick(u.clearance, 'The access this person gets.', data.me.powers.grant),
   ], async (f) => { await api('decideDevice', { role: kind, id: u.id, key: d.key, approve: true, name: f.get('name'), ...(kind === 'personnel' ? { clearance: Number(f.get('clearance')) } : {}) }); return 'Device approved'; }, 'Approve device');
 }
 function accounts(kind) {
