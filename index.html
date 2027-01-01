@@ -262,7 +262,7 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 <dialog id="pop" aria-labelledby="popT"></dialog>
 <script>
 'use strict';
-const VERSION = '1.2.5';
+const VERSION = '1.2.6';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
 const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
@@ -383,7 +383,7 @@ function emblem(lit) {
   });
   return svg;
 }
-// The entrance: a clean solid triangle with luminous rings and points orbiting around it.
+// The entrance: a clean solid triangle ringed by a HUD of orbiting arcs and comet points.
 // Not interactive — it only answers typing, a wrong code and a successful sign-in.
 function spinner() {
   const c = h('canvas.tri', { 'aria-hidden': 'true' });
@@ -391,10 +391,9 @@ function spinner() {
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   let ctx = null; try { ctx = c.getContext('2d'); } catch { /* no canvas */ }
   if (!ctx) { const e = emblem(5); e.classList.add('tri', 'still'); return Object.assign(e, { st }); }
-  const V = [[.5, .26], [.26, .70], [.74, .70]];
+  const V = [[.5, .27], [.27, .69], [.73, .69]];
   const cx = (V[0][0] + V[1][0] + V[2][0]) / 3, cy = (V[0][1] + V[1][1] + V[2][1]) / 3;
-  const rings = [{ r: .42, sp: .3, seg: 2 }];
-  const dots = [{ r: .34, sp: .6 }, { r: .39, sp: -.45 }].map((d, i) => ({ ...d, a: i * 2.3 }));
+  const dots = [{ r: .33, sp: .6 }, { r: .37, sp: -.45 }, { r: .42, sp: .32 }].map((d, i) => ({ ...d, a: i * 2.1 }));
   let energy = .2, flash = 0, lit = 0, spin = 0, last = performance.now(), dpr = Math.min(2, devicePixelRatio || 1);
   st.kick = () => { energy = Math.min(1.8, energy + .5); };
   st.deny = () => { flash = 1; };
@@ -415,30 +414,35 @@ function spinner() {
     const col = (a) => 'rgba(255,' + (42 + flash * 120) + ',' + (58 + flash * 90) + ',' + a + ')';
     const CX = cx * sz, CY = cy * sz;
     ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
-    for (const rg of rings) {
-      const R = rg.r * sz, base = spin * rg.sp, span = (Math.PI * 2 / rg.seg) * .62;
-      ctx.shadowColor = col(1); ctx.shadowBlur = sz * .02 * (1 + energy);
-      for (let k = 0; k < rg.seg; k++) {
-        const a0 = base + k * (Math.PI * 2 / rg.seg);
-        ctx.strokeStyle = col(.2 + .3 * energy); ctx.lineWidth = sz * .01; ctx.beginPath(); ctx.arc(CX, CY, R, a0, a0 + span); ctx.stroke();
-        ctx.strokeStyle = col(.5 + .4 * energy); ctx.lineWidth = sz * .0035; ctx.beginPath(); ctx.arc(CX, CY, R, a0, a0 + span); ctx.stroke();
-      }
-    }
+    // outer HUD tick ring
+    { const R = .45 * sz, base = spin * -.16, n = 30; ctx.shadowColor = col(1); ctx.shadowBlur = sz * .012;
+      for (let k = 0; k < n; k++) { const a = base + k * (Math.PI * 2 / n), long = k % 5 === 0, r0 = R - (long ? sz * .022 : sz * .011);
+        ctx.strokeStyle = col(long ? .45 + .3 * energy : .18 + .2 * energy); ctx.lineWidth = sz * (long ? .005 : .003);
+        ctx.beginPath(); ctx.moveTo(CX + Math.cos(a) * r0, CY + Math.sin(a) * r0); ctx.lineTo(CX + Math.cos(a) * R, CY + Math.sin(a) * R); ctx.stroke(); } }
+    // mid ring: two long glowing arcs turning the other way
+    { const R = .39 * sz, base = spin * .3, span = Math.PI * .7; ctx.shadowBlur = sz * .02 * (1 + energy);
+      for (let k = 0; k < 2; k++) { const a0 = base + k * Math.PI;
+        ctx.strokeStyle = col(.16 + .28 * energy); ctx.lineWidth = sz * .012; ctx.beginPath(); ctx.arc(CX, CY, R, a0, a0 + span); ctx.stroke();
+        ctx.strokeStyle = col(.5 + .4 * energy); ctx.lineWidth = sz * .004; ctx.beginPath(); ctx.arc(CX, CY, R, a0, a0 + span); ctx.stroke(); } }
     ctx.shadowBlur = 0;
-    for (const d of dots) {
-      const a = d.a + spin * d.sp, R = d.r * sz, x = CX + Math.cos(a) * R, y = CY + Math.sin(a) * R;
-      ctx.strokeStyle = col(.35 + .4 * energy); ctx.lineWidth = sz * .004; ctx.beginPath(); ctx.arc(CX, CY, R, a - .3, a); ctx.stroke();
-      const g = ctx.createRadialGradient(x, y, 0, x, y, sz * .03); g.addColorStop(0, col(.95)); g.addColorStop(1, col(0));
-      ctx.fillStyle = g; ctx.fillRect(x - sz * .03, y - sz * .03, sz * .06, sz * .06);
-    }
+    // orbiting points, each trailing a fading comet tail
+    for (const d of dots) { const a = d.a + spin * d.sp, R = d.r * sz, dir = Math.sign(d.sp) || 1;
+      for (let t = 6; t >= 1; t--) { const aa = a - dir * t * .12; ctx.strokeStyle = col((.42 - t * .055) * (.5 + .5 * energy)); ctx.lineWidth = sz * .004;
+        ctx.beginPath(); ctx.arc(CX, CY, R, aa - dir * .12, aa); ctx.stroke(); }
+      const x = CX + Math.cos(a) * R, y = CY + Math.sin(a) * R, g = ctx.createRadialGradient(x, y, 0, x, y, sz * .034);
+      g.addColorStop(0, col(1)); g.addColorStop(1, col(0)); ctx.fillStyle = g; ctx.fillRect(x - sz * .034, y - sz * .034, sz * .068, sz * .068); }
     ctx.globalCompositeOperation = 'source-over';
+    // solid triangle
     const tri = new Path2D(), P = (p) => [p[0] * sz, p[1] * sz], v0 = P(V[0]), v1 = P(V[1]), v2 = P(V[2]);
     tri.moveTo(v0[0], v0[1]); tri.lineTo(v1[0], v1[1]); tri.lineTo(v2[0], v2[1]); tri.closePath();
-    const fill = ctx.createLinearGradient(0, v0[1], 0, v1[1]); fill.addColorStop(0, '#34060f'); fill.addColorStop(1, '#120308');
-    ctx.fillStyle = fill; ctx.fill(tri);
+    const fill = ctx.createLinearGradient(0, v0[1], 0, v1[1]); fill.addColorStop(0, '#34060f'); fill.addColorStop(1, '#120308'); ctx.fillStyle = fill; ctx.fill(tri);
+    // inside: core glow and a single faint concentric triangle, nothing busy
     ctx.save(); ctx.clip(tri); ctx.globalCompositeOperation = 'lighter';
-    const cg = ctx.createRadialGradient(CX, CY, 0, CX, CY, sz * .22); cg.addColorStop(0, col(.2 + .4 * energy + .3 * lit)); cg.addColorStop(1, col(0));
-    ctx.fillStyle = cg; ctx.fillRect(0, 0, sz, sz); ctx.restore();
+    const cg = ctx.createRadialGradient(CX, CY, 0, CX, CY, sz * .2); cg.addColorStop(0, col(.22 + .4 * energy + .3 * lit)); cg.addColorStop(1, col(0)); ctx.fillStyle = cg; ctx.fillRect(0, 0, sz, sz);
+    const inner = new Path2D(), IP = (q) => [(cx + (q[0] - cx) * .52) * sz, (cy + (q[1] - cy) * .52) * sz], j0 = IP(V[0]), j1 = IP(V[1]), j2 = IP(V[2]);
+    inner.moveTo(j0[0], j0[1]); inner.lineTo(j1[0], j1[1]); inner.lineTo(j2[0], j2[1]); inner.closePath();
+    ctx.strokeStyle = col(.22 + .3 * lit); ctx.lineWidth = sz * .0035; ctx.stroke(inner); ctx.restore();
+    // bright neon rim
     ctx.globalCompositeOperation = 'lighter';
     ctx.shadowColor = col(1); ctx.shadowBlur = sz * (.02 + .05 * energy + .05 * lit);
     ctx.strokeStyle = 'rgba(255,' + (70 + lit * 70) + ',' + (80 + lit * 60) + ',' + (.7 + .3 * energy) + ')'; ctx.lineWidth = sz * .012; ctx.lineJoin = 'round'; ctx.stroke(tri);
@@ -452,7 +456,7 @@ const lvl = (n) => h('span.lvl', null, h('i', { 'aria-hidden': 'true' }, [1, 2, 
 const stamp = (l) => h('span.stamp.l' + LABELS.indexOf(l), null, l);
 
 /* ── server ── */
-let session = null, data = null, tab = '', socket = null, retry = 0, loading = false, again = false;
+let session = null, data = null, tab = '', socket = null, retry = 0, loading = false, again = false, justEntered = false;
 try { session = JSON.parse(store.get('sessionStorage', 'sci.session')); } catch { /* none */ }
 async function api(action, body) {
   let res, out;
@@ -639,7 +643,7 @@ function tabs() {
 const live = (m) => ['active', 'planned'].includes(m.status);
 function enter() {
   $('#root').replaceChildren(h('div', { id: 'app' }, h('header', { id: 'side' }), h('main', { id: 'view' }, h('p.dim', null, 'Opening your files'))));
-  refresh(); connect();
+  justEntered = true; refresh(); connect();
 }
 function render() {
   if (!data || !$('#app')) return;
@@ -659,6 +663,7 @@ function render() {
   const flow = $('.flow'), atEnd = !flow || flow.scrollHeight - flow.scrollTop - flow.clientHeight < 60, flowY = flow?.scrollTop;
   const view = [data.lockdown && me.role === 'executive' ? h('div', { style: 'margin-bottom:24px' }, statusNotice({ lockdown: data.lockdown })) : null, cur ? cur[2]() : h('div.empty', null, 'Nothing is open to your clearance level right now.')].flat(9).filter(Boolean);
   $('#view').replaceChildren(...view);
+  if (justEntered) { justEntered = false; scrollTo(0, 0); }
   if ($('.flow')) $('.flow').scrollTop = atEnd ? 1e6 : flowY;
   if (key) { const e = [...document.querySelectorAll('#app [data-k]')].find((n) => n.dataset.k === key); if (e) { e.focus({ preventScroll: true }); if (sel?.[0] != null) try { e.setSelectionRange(...sel); } catch { /* not a text box */ } } }
 }
