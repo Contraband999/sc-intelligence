@@ -268,7 +268,7 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 <dialog id="pop" aria-labelledby="popT"></dialog>
 <script>
 'use strict';
-const VERSION = '1.2.8';
+const VERSION = '1.2.9';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
 const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
@@ -1085,7 +1085,7 @@ function logView(kind) {
   const pick = (name, opts, cur, set) => h('div.seg.words', { style: 'max-width:620px;margin-bottom:22px' }, opts.map(([k, l]) => h('label', null, h('input', { type: 'radio', name, checked: cur === k, 'data-k': name + '-' + k, onchange() { set(k); render(); } }), l)));
   return [signin ? head(x ? 'Sign-ins' : 'Personnel sign-ins', 'Every attempt to enter. Location is estimated from the IP address.') : head('Executive log', 'Everything that happens: sign-ins, posts, missions, messages, devices and changes. Nobody can edit or clear it.'),
     signin ? x && pick('lr', [['', 'Everyone'], ...Object.entries(ROLE)], logRole, (k) => { logRole = k; }) : pick('lk', Object.entries(KINDS), logKind, (k) => { logKind = k; }),
-    x && h('div.row', { style: 'margin-bottom:16px;gap:12px;align-items:center;flex-wrap:wrap' }, sure('Clear all logs', 'Tap again to wipe everything', (b) => run(b, 'clearLogs', {}, 'Logs cleared')), h('span.small.dim', null, 'Deletes every entry here for good.')),
+    x && h('div.row', { style: 'margin-bottom:16px;gap:12px;align-items:center;flex-wrap:wrap' }, sure(signin ? (logRole ? 'Clear ' + ROLE[logRole] + ' sign-ins' : 'Clear all sign-ins') : 'Clear all logs', 'Tap again to wipe them', (b) => run(b, 'clearLogs', signin ? { kind: 'signin', role: logRole || '' } : {}, 'Logs cleared')), h('span.small.dim', null, 'Deletes these entries for good.')),
     logs.rows.length ? h('table.log', null,
       h('thead', null, h('tr', null, [...['Time', 'Who', 'What happened', 'Location', 'Network and device'], ...(x ? [''] : [])].map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', null, logs.rows.map((e) => h('tr', null,
@@ -1216,6 +1216,11 @@ function system() {
     h('section', null, h('h2', null, 'Backup'), h('div.panel.stack', { style: 'max-width:640px' },
       h('p.dim', null, 'Saves everything to one file: people, codes, bindings, levels, posts, messages, chat, settings and the executive log. The file contains every code, so keep it private and never put it on GitHub.'),
       h('div.row', null, h('button.btn.go', { type: 'button', onclick: backupForm }, 'Download backup'), h('button.btn', { type: 'button', onclick: restoreForm }, 'Restore from file')))),
+    h('section', null, h('h2', null, 'Geofenced countries'), h('div.panel.stack', { style: 'max-width:640px' },
+      h('p.dim', null, 'Sign-ins from these countries are not logged or emailed. Everything else, including VPN and lockout checks, still works normally.'),
+      h('form.row', { async onsubmit(ev) { ev.preventDefault(); const v = (ev.target.geo.value || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2); if (v.length === 2 && await run(ev.target.querySelector('button'), 'setGeofence', { countries: [...new Set([...(data.geofence || []), v])] }, v + ' geofenced')) ev.target.reset(); } },
+        h('div.grow', { style: 'min-width:200px' }, h('input', { name: 'geo', maxlength: 2, placeholder: 'Country code, e.g. RU', 'aria-label': 'Country code', style: 'text-transform:uppercase' })), h('button.btn.go', { type: 'submit' }, 'Add')),
+      (data.geofence || []).length ? h('div.row', { style: 'flex-wrap:wrap;gap:8px' }, (data.geofence || []).map((c) => h('span.codetag', { style: 'display:inline-flex;align-items:center;gap:7px' }, c, h('button', { type: 'button', title: 'Remove ' + c, style: 'background:none;border:0;color:inherit;cursor:pointer;font-size:14px;line-height:1', onclick(e) { run(e.currentTarget, 'setGeofence', { countries: (data.geofence || []).filter((k) => k !== c) }, c + ' removed'); } }, '\u2715')))) : h('p.hint', null, 'No countries are geofenced.'))),
     h('section', null, h('h2', null, 'Networks'), h('p.dim', { style: 'margin:-6px 0 14px;max-width:64ch' }, 'Every network operators and personnel have signed in from, listed once. Block one and nobody can get in from it.'),
       data.networks.length ? h('div.list', null, data.networks.map((n) => h('div.item.row', null, h('div.grow', { style: 'min-width:230px' },
         h('div.row', { style: 'gap:2px 12px' }, h('b', null, n.ip), h('span', null, n.place || 'Unknown location'), n.blocked && h('span.red.state', null, 'Blocked'), n.hosting && h('span.amber.small', null, 'Possible VPN or proxy')),

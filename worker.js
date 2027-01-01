@@ -2,7 +2,7 @@
 // the browser only ever receives what the signed-in person is cleared to see.
 import { DurableObject } from 'cloudflare:workers';
 
-const VERSION = '1.2.8';
+const VERSION = '1.2.9';
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SESSION_MS = { personnel: 24 * HOUR, operator: 12 * HOUR, executive: 4 * HOUR };
 const FAIL_WINDOW = 15 * MIN, FAILS_PER_IP = 3, FAILS_GLOBAL = 60, LOCK_MAX = 6 * HOUR, LOCK_RESET = 6 * HOUR;
@@ -169,7 +169,7 @@ const RULES = {
   saveMission: [STAFF, 'missions'], deleteMission: [STAFF, 'missions'], decideJoin: [STAFF, 'decide'], saveDebrief: [STAFF, 'debrief'],
   saveAnnouncement: [STAFF, 'announcements'], deleteAnnouncement: [STAFF, 'announcements'],
   savePersonnel: [STAFF, 'personnel'], setMaintenance: [EXEC], events: [STAFF, 'signins'],
-  decideDevice: [EXEC], resetDevices: [EXEC], unlock: [EXEC], lockCode: [EXEC], demote: [EXEC], setPerms: [EXEC], saveLevel: [EXEC], deleteLevel: [EXEC],
+  decideDevice: [EXEC], resetDevices: [EXEC], unlock: [EXEC], lockCode: [EXEC], setGeofence: [EXEC], demote: [EXEC], setPerms: [EXEC], saveLevel: [EXEC], deleteLevel: [EXEC],
   deletePersonnel: [EXEC], saveOperator: [EXEC], deleteOperator: [EXEC], setLockdown: [EXEC], replyMessage: [EXEC],
   sendPopup: [EXEC], deletePopup: [EXEC], ackPopup: [MEMBERS],
   clearLogs: [EXEC], deleteEvent: [EXEC], setExecCode: [EXEC], setExecIdle: [EXEC], setVpnBlock: [EXEC], backup: [EXEC], restore: [EXEC], setExecName: [EXEC], banIp: [EXEC], unbanIp: [EXEC], endSession: [EXEC],
@@ -369,7 +369,9 @@ export class Core extends DurableObject {
     // Nothing below awaits, so parallel guesses cannot slip past the attempt limit.
     const now = Date.now(), net = ipKey(meta.ip), known = this.get('known', role + ':' + device);
     let user = null, name = '', duress = false;
+    const geo = this.get('config', 'geofence') || [];
     const record = (result) => {
+      if (geo.includes(meta.country)) return;
       this.log('signin', { role, who: name, result, ...meta, newDevice: !known, boss: user?.id === 'executive' || undefined });
       const who = { role, uid: user?.id, name };
       let fresh = false;
@@ -521,6 +523,7 @@ export class Core extends DurableObject {
       return { id: t.thread, role, name: u?.name || 'Removed account', clearance: u?.clearance, gone: !u, unread: t.unread, messages: this.thread(t.thread) };
     });
     out.unread = out.threads.reduce((n, t) => n + t.unread, 0);
+    if (exec) out.geofence = this.get('config', 'geofence') || [];
     out.networks = this.list('net').sort((a, b) => b.last - a.last).map((n) => ({
       id: n.id, ip: n.ip, place: n.place, isp: n.isp, hosting: n.hosting, last: n.last, blocked: !!this.get('ban', n.id), mine: n.id === ipKey(meta.ip),
       people: n.people.map((k) => { const [role, id] = k.split(':'), u = this.get(role, id); return u && { role, name: u.name, code: u.code, disabled: u.disabled }; }).filter(Boolean),
@@ -614,7 +617,18 @@ export class Core extends DurableObject {
   thread(id) {
     return this.sql.exec('SELECT id,mine,body,at,seen FROM msgs WHERE thread=? ORDER BY id DESC LIMIT 200', id).toArray().reverse().map((m) => ({ ...m, mine: !!m.mine, seen: !!m.seen }));
   }
-  do_clearLogs(me) { this.sql.exec('DELETE FROM events'); this.ping(EXEC); }
+  do_clearLogs(me, b) {
+    if (b && b.kind === 'signin' && b.role) this.sql.exec("DELETE FROM events WHERE kind='signin' AND json_extract(data,'$.role')=?", b.role);
+    else if (b && b.kind === 'signin') this.sql.exec("DELETE FROM events WHERE kind='signin'");
+    else this.sql.exec('DELETE FROM events');
+    this.ping(EXEC);
+  }
+  do_setGeofence(me, b, meta) {
+    const list = [...new Set((Array.isArray(b.countries) ? b.countries : []).map((c) => String(c).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2)).filter((c) => c.length === 2))].slice(0, 80);
+    this.put('config', 'geofence', list);
+    this.act(me, meta, null, 'Changed geofenced countries', list.join(', ') || 'none');
+    this.ping(EXEC);
+  }
   do_deleteEvent(me, b) { this.sql.exec('DELETE FROM events WHERE id=?', Number(b.id)); this.ping(EXEC); }
   do_events(me, b) {
     // Operators can only review personnel sign-ins. Everything else is for executives.
