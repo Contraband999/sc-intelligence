@@ -274,7 +274,7 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 <dialog id="pop" aria-labelledby="popT"></dialog>
 <script>
 'use strict';
-const VERSION = '1.4.6';
+const VERSION = '1.4.7';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
 const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
@@ -386,6 +386,9 @@ const place = (e) => [e.city, e.region !== e.city && e.region, e.country].filter
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
 let toastTimer;
 function toast(text) { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3200); }
+// Surface any unexpected error on screen instead of failing silently.
+addEventListener('error', (e) => { window.__lastErr = (e.message || '') + (e.filename ? ` @${e.lineno}` : ''); try { toast('Error: ' + (e.message || 'something broke')); } catch { /* no toast yet */ } });
+addEventListener('unhandledrejection', (e) => { const m = e.reason && (e.reason.message || e.reason); window.__lastErr = String(m); try { toast('Error: ' + m); } catch { /* no toast yet */ } });
 
 // The emblem is five nested triangles, one per level, lit up to yours.
 const SIZES = [24, 42, 60, 78, 96];
@@ -693,7 +696,8 @@ function enter() {
   $('#root').replaceChildren(h('div', { id: 'app' }, h('header', { id: 'side' }), h('main', { id: 'view' }, h('p.dim', null, 'Opening your files'))));
   justEntered = true; refresh(); connect(); checkPush();
 }
-function render() {
+function render() { try { return _render(); } catch (err) { console.error(err); window.__lastErr = err && (err.message + ' @ ' + (err.stack || '').split('\n')[1]); try { toast('Display error: ' + (err && err.message || err)); } catch { /* no toast */ } } }
+function _render() {
   if (!data || !$('#app')) return;
   if (justEntered && data.me.role !== 'executive' && !data.me.boss) { try { if (!localStorage.getItem('sci.seen.' + data.me.role)) { tab = 'info'; localStorage.setItem('sci.seen.' + data.me.role, '1'); } } catch (e) { /* storage off */ } }
   const all = tabs(), cur = all.find((t) => t[0] === tab) || all[0], me = data.me;
@@ -872,7 +876,7 @@ function missions() {
             m.debrief && debriefView(m), me.role !== 'executive' && !m.own && answer(m), m.roster && roster(m),
             m.going && h('div.roster', null, h('h4', null, 'Taking part'), h('p', null, m.going.join(', ') || 'Nobody yet')), filesView(m), seenView(m), missionChatView(m), questions(m, 'mission'),
             can && m.editable && h('div.row', { style: 'margin-top:22px' }, h('button.btn.sm', { type: 'button', onclick() { missionForm(m); } }, 'Edit mission'), me.powers.debrief && h('button.btn.sm' + (live(m) ? '.go' : ''), { type: 'button', onclick() { debriefForm(m); } }, m.debrief ? 'Edit debrief' : live(m) ? 'Complete and debrief' : 'Write debrief'), sure('Delete', 'Tap again to delete', (b) => run(b, 'deleteMission', { id: m.id }, 'Mission deleted')))),
-          h('dl', null, [['Mission level', `${m.level}, ${m.level >= 3 ? 'required' : 'optional'}`], m.level >= 3 && ['Must take part', [m.reqLevels.length && `Clearance ${m.reqLevels.join(', ')}`, m.reqOperators?.length && data.operatorNames.filter((o) => m.reqOperators.includes(o.id)).map((o) => o.name).join(', ')].filter(Boolean).join(', ') || 'Chosen operators'], m.level >= 3 && ['Demotion if missed', plural(m.demote, 'level')], m.when && ['When', m.when], m.place && ['Where', m.place], m.starts && ['Starts', new Date(m.starts).toLocaleString() + ' (' + countdown(m.starts) + ')'], m.seats?.cap && ['Places', `${m.seats.taken} of ${m.seats.cap} taken`],
+          h('dl', null, [['Mission level', `${m.level}, ${m.level >= 3 ? 'required' : 'optional'}`], m.level >= 3 && ['Must take part', [(m.reqLevels || []).length && `Clearance ${(m.reqLevels || []).join(', ')}`, m.reqOperators?.length && (data.operatorNames || []).filter((o) => m.reqOperators.includes(o.id)).map((o) => o.name).join(', ')].filter(Boolean).join(', ') || 'Chosen operators'], m.level >= 3 && ['Demotion if missed', plural(m.demote, 'level')], m.when && ['When', m.when], m.place && ['Where', m.place], m.starts && ['Starts', new Date(m.starts).toLocaleString() + ' (' + countdown(m.starts) + ')'], m.seats?.cap && ['Places', `${m.seats.taken} of ${m.seats.cap} taken`],
             ['Posted by', m.realBy && m.realBy !== m.by ? `${m.realBy} (undisclosed)` : m.by], ['Last updated', when(m.updated)]].filter(Boolean).map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b))))));
     })) : h('div.empty', null, filter === 'past' ? 'No finished missions yet.' : can ? 'No current missions. Publish one and it appears here for everyone cleared to see it.' : 'No current missions for you. New ones appear here by themselves.'),
   ];

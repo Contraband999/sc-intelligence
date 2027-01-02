@@ -1,6 +1,6 @@
 // SC Intelligence service worker: makes the app installable and work offline.
 // It only touches same-origin GET requests; the API and live socket (another origin) pass straight through.
-const CACHE = 'sci-v7';
+const CACHE = 'sci-v8';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './fonts/manrope.woff2', './fonts/chakra.woff2', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()).catch(() => {})); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
