@@ -2,7 +2,7 @@
 // the browser only ever receives what the signed-in person is cleared to see.
 import { DurableObject } from 'cloudflare:workers';
 
-const VERSION = '1.4.5';
+const VERSION = '1.4.6';
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SESSION_MS = { personnel: 24 * HOUR, operator: 12 * HOUR, executive: 4 * HOUR };
 const FAIL_WINDOW = 15 * MIN, FAILS_PER_IP = 3, FAILS_GLOBAL = 60, LOCK_MAX = 6 * HOUR, LOCK_RESET = 6 * HOUR;
@@ -170,7 +170,7 @@ const MEMBERS = ['personnel', 'operator'];
 const RULES = {
   sync: [ALL], signOut: [ALL], switchView: [ALL], seenMessages: [ALL], sendMessage: [['personnel', 'operator'], null, 'message'],
   joinMission: [['personnel', 'operator'], null, 'missions'], leaveMission: [['personnel', 'operator'], null, 'missions'],
-  sendChat: [ALL, null, 'chatWrite'], deleteChat: [ALL, null, 'chatDelete'], clearChat: [ALL, null, 'chatDelete'], subscribe: [ALL], unsubscribe: [ALL], addFile: [STAFF], delFile: [STAFF], getFile: [ALL], record: [STAFF, 'records'], missionChat: [ALL], delMissionChat: [ALL],
+  sendChat: [ALL, null, 'chatWrite'], deleteChat: [ALL, null, 'chatDelete'], clearChat: [ALL, null, 'chatDelete'], subscribe: [ALL], unsubscribe: [ALL], addFile: [STAFF], delFile: [STAFF], getFile: [ALL], record: [STAFF, 'records'], missionChat: [ALL], delMissionChat: [ALL], seenMission: [ALL],
   ackAnnouncement: [['personnel'], null, 'announcements'], askPublisher: [['personnel'], null, 'ask'], answerAsk: [STAFF, 'answer'], seenAsks: [ALL],
   saveMission: [STAFF, 'missions'], deleteMission: [STAFF, 'missions'], clearPastMissions: [EXEC], decideJoin: [STAFF, 'decide'], saveDebrief: [STAFF, 'debrief'],
   saveAnnouncement: [STAFF, 'announcements'], deleteAnnouncement: [STAFF, 'announcements'],
@@ -199,6 +199,7 @@ export class Core extends DurableObject {
       CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, mission TEXT, name TEXT, type TEXT, size INTEGER, data TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY AUTOINCREMENT, who TEXT, at INTEGER, type TEXT, title TEXT, clearance INTEGER, mission TEXT);
       CREATE TABLE IF NOT EXISTS mchat(id INTEGER PRIMARY KEY AUTOINCREMENT, mission TEXT, role TEXT, uid TEXT, name TEXT, body TEXT, at INTEGER);
+      CREATE TABLE IF NOT EXISTS views(mission TEXT, role TEXT, uid TEXT, name TEXT, first INTEGER, last INTEGER, n INTEGER, PRIMARY KEY(mission, role, uid));
       CREATE TABLE IF NOT EXISTS msgs(id INTEGER PRIMARY KEY AUTOINCREMENT, thread TEXT, mine INTEGER, body TEXT, at INTEGER, seen INTEGER);
       CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT, uid TEXT, name TEXT, body TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS asks(id INTEGER PRIMARY KEY AUTOINCREMENT, post TEXT, uid TEXT, mine INTEGER, exec INTEGER, body TEXT, at INTEGER, seen INTEGER);
@@ -508,6 +509,10 @@ export class Core extends DurableObject {
     const exec = me.role === 'executive', seen = me.duress ? 1 : top;
     const can = (p) => exec || !!this.power(me, p);
     const people = this.list('personnel'), operators = this.list('operator'), perms = this.perms();
+    const histStats = {};
+    for (const r of this.sql.exec("SELECT who, type, COUNT(*) n FROM history WHERE type IN ('completed','missed') GROUP BY who, type").toArray()) (histStats[r.who] ||= {})[r.type] = r.n;
+    for (const u of people) u.badges = this.badges('personnel:' + u.id, histStats);
+    for (const u of operators) u.badges = this.badges('operator:' + u.id, histStats);
     // Only executives ever learn who is behind an undisclosed post.
     const visible = (kind) => this.list(kind).filter((d) => d.clearance <= seen || (me.role === 'operator' && !me.duress && (d.byId === me.uid || d.reqOperators?.includes(me.uid)))).map(({ by, byId, ...d }) => ({
       ...d, by: !d.disclose ? 'Unknown operator' : this.may(me, 'poster') ? by : 'An operator', ...(this.may(me, 'notes') ? {} : { notes: '' }), ...(this.may(me, 'contact') ? {} : { contact: '' }), ...(exec ? { realBy: by } : {}),
@@ -524,7 +529,7 @@ export class Core extends DurableObject {
     if (can('missions')) out.operatorNames = operators.map((o) => ({ id: o.id, name: o.name, level: o.level }));
     const byName = (a, b) => a.name.localeCompare(b.name), noHash = ({ hash, duress, ...p }) => ({ ...p, hasDuress: !!duress, customName: p.custom && this.get('level', p.custom)?.name });
     // Operators manage people without seeing where they sign in from or why a code is locked.
-    if (can('personnel')) out.personnel = people.map(exec ? noHash : (p) => ({ id: p.id, name: p.name, clearance: p.clearance, customName: p.custom && this.get('level', p.custom)?.name, disabled: p.disabled, bind: p.bind, lastSeen: p.lastSeen, locked: p.locked ? true : undefined, devices: p.devices.filter((d) => d.ok).map((d) => ({ ok: true, name: d.name })) })).sort(byName);
+    if (can('personnel')) out.personnel = people.map(exec ? noHash : (p) => ({ id: p.id, name: p.name, clearance: p.clearance, customName: p.custom && this.get('level', p.custom)?.name, disabled: p.disabled, bind: p.bind, lastSeen: p.lastSeen, badges: p.badges, locked: p.locked ? true : undefined, devices: p.devices.filter((d) => d.ok).map((d) => ({ ok: true, name: d.name })) })).sort(byName);
     if (!exec) {
       out.popups = me.uid === 'executive' ? [] : this.list('popup').filter((p) => this.popupFor(p, me.role, me.user, me.uid) && !(this.get('reads', p.id) || {})[`${me.role}:${me.uid}`]).sort((a, b) => a.at - b.at).map((p) => ({ id: p.id, title: p.title, body: p.body, emergency: p.emergency, at: p.at }));
       out.messages = this.thread(me.role + ':' + me.uid);
@@ -583,6 +588,7 @@ export class Core extends DurableObject {
     out.seats = { cap: m.cap || 0, taken: going.filter(([, j]) => j.state === 'joined' || j.state === 'requested').length };
     out.files = this.sql.exec('SELECT id,name,type,size FROM files WHERE mission=?', m.id).toArray();
     const seat = me.duress ? null : this.inMission(me, m);
+    if (seat === 'owner') out.seen = this.sql.exec('SELECT role, name, first, last, n FROM views WHERE mission=? ORDER BY last DESC', m.id).toArray();
     if (seat) {
       out.chatOpen = !['completed', 'cancelled'].includes(m.status);
       out.chat = this.sql.exec('SELECT id,role,uid,name,body,at FROM mchat WHERE mission=? ORDER BY id', m.id).toArray().map((c) => ({
@@ -645,7 +651,19 @@ export class Core extends DurableObject {
   thread(id) {
     return this.sql.exec('SELECT id,mine,body,at,seen FROM msgs WHERE thread=? ORDER BY id DESC LIMIT 200', id).toArray().reverse().map((m) => ({ ...m, mine: !!m.mine, seen: !!m.seen }));
   }
-  do_clearLogs(me, b) {
+  guardExec(aux) { if (!aux || aux.codeHash !== (this.get('config', 'execHash') || aux.builtIn)) throw new Refused(403, 'Enter your executive code to confirm this action.'); }
+  badges(key, stats) {
+    const s = stats[key] || {}, done = s.completed || 0, missed = s.missed || 0, out = [];
+    if (done >= 25) out.push('25+ missions');
+    else if (done >= 10) out.push('10+ missions');
+    else if (done >= 5) out.push('5 missions');
+    else if (done >= 1) out.push(done + (done > 1 ? ' missions' : ' mission'));
+    if (done >= 3 && missed === 0) out.push('Never missed');
+    if (missed >= 3) out.push('Missed ' + missed);
+    return out;
+  }
+  do_clearLogs(me, b, meta, aux) {
+    this.guardExec(aux);
     if (b && b.kind === 'signin' && b.role) this.sql.exec("DELETE FROM events WHERE kind='signin' AND json_extract(data,'$.role')=?", b.role);
     else if (b && b.kind === 'signin') this.sql.exec("DELETE FROM events WHERE kind='signin'");
     else this.sql.exec('DELETE FROM events');
@@ -923,7 +941,7 @@ export class Core extends DurableObject {
   deletePost(me, meta, kind, label, id) {
     const old = this.owned(me, kind, id);
     this.del(kind, String(id));
-    if (kind === 'mission') { this.del('join', String(id)); this.sql.exec('DELETE FROM mchat WHERE mission=?', String(id)); this.sql.exec('DELETE FROM asks WHERE post=?', 'm:' + id); this.sql.exec('DELETE FROM files WHERE mission=?', String(id)); }
+    if (kind === 'mission') { this.del('join', String(id)); this.sql.exec('DELETE FROM mchat WHERE mission=?', String(id)); this.sql.exec('DELETE FROM views WHERE mission=?', String(id)); this.sql.exec('DELETE FROM asks WHERE post=?', 'm:' + id); this.sql.exec('DELETE FROM files WHERE mission=?', String(id)); }
     else { this.del('reads', String(id)); this.sql.exec('DELETE FROM asks WHERE post=?', String(id)); }
     this.act(me, meta, `${kind}_delete`, `${label} deleted`, old.title);
     this.ping();
@@ -943,6 +961,18 @@ export class Core extends DurableObject {
     if (me.role === 'operator' && (m.byId === me.uid || (this.power(me, 'editOthers') && m.clearance <= this.power(me, 'reach')))) return 'owner';
     const j = (this.get('join', m.id) || {})[`${me.role}:${me.uid}`];
     return j?.state === 'joined' ? 'member' : null;
+  }
+  do_seenMission(me, b) {
+    if (me.role === 'executive' || me.boss || me.duress) return {};
+    const m = this.get('mission', String(b.id));
+    if (!m) return {};
+    m.id = String(b.id);
+    if (m.clearance > (me.role === 'personnel' ? me.user.clearance : this.power(me, 'reach')) && !(me.role === 'operator' && (m.byId === me.uid || m.reqOperators?.includes(me.uid)))) return {};
+    if (this.inMission(me, m) === 'owner') return {};
+    const now = Date.now(), had = this.sql.exec('SELECT n FROM views WHERE mission=? AND role=? AND uid=?', m.id, me.role, me.uid).toArray()[0];
+    if (had) this.sql.exec('UPDATE views SET last=?, n=n+1, name=? WHERE mission=? AND role=? AND uid=?', now, me.name, m.id, me.role, me.uid);
+    else { this.sql.exec('INSERT INTO views VALUES(?,?,?,?,?,?,?)', m.id, me.role, me.uid, me.name, now, now, 1); this.ping(STAFF); }
+    return {};
   }
   do_missionChat(me, b) {
     const m = this.get('mission', String(b.id));
@@ -1009,9 +1039,10 @@ export class Core extends DurableObject {
     });
   }
   do_deleteMission(me, b, meta) { this.deletePost(me, meta, 'mission', 'Mission', b.id); }
-  do_clearPastMissions(me, meta) {
+  do_clearPastMissions(me, b, meta, aux) {
+    this.guardExec(aux);
     const gone = this.list('mission').filter((m) => ['completed', 'cancelled'].includes(m.status));
-    for (const m of gone) { this.del('mission', m.id); this.del('join', m.id); this.sql.exec('DELETE FROM mchat WHERE mission=?', m.id); this.sql.exec('DELETE FROM asks WHERE post=?', 'm:' + m.id); this.sql.exec('DELETE FROM files WHERE mission=?', m.id); }
+    for (const m of gone) { this.del('mission', m.id); this.del('join', m.id); this.sql.exec('DELETE FROM mchat WHERE mission=?', m.id); this.sql.exec('DELETE FROM views WHERE mission=?', m.id); this.sql.exec('DELETE FROM asks WHERE post=?', 'm:' + m.id); this.sql.exec('DELETE FROM files WHERE mission=?', m.id); }
     this.act(me, meta, 'mission_delete', 'Past missions cleared', `${gone.length} removed`);
     this.ping();
     return { removed: gone.length };
@@ -1191,7 +1222,7 @@ export class Core extends DurableObject {
     this.act(me, meta, `${key}_${v.on ? 'start' : 'end'}`, `${label} ${v.on ? 'started' : 'ended'}`, v.on ? [v.reason, mins ? `${mins} min` : 'until ended'].filter(Boolean).join(', ') : '');
     this.ping();
   }
-  do_setLockdown(me, b, meta) { this.setTimed(me, b, meta, 'lockdown', 'Lockdown'); }
+  do_setLockdown(me, b, meta, aux) { this.guardExec(aux); this.setTimed(me, b, meta, 'lockdown', 'Lockdown'); }
   do_setMaintenance(me, b, meta) { this.setTimed(me, b, meta, 'maintenance', 'Maintenance'); }
   do_replyMessage(me, b, meta) {
     const [role, id] = String(b.thread).split(':');
