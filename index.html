@@ -272,7 +272,7 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 <dialog id="pop" aria-labelledby="popT"></dialog>
 <script>
 'use strict';
-const VERSION = '1.4.3';
+const VERSION = '1.4.4';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
 const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
@@ -827,7 +827,7 @@ function missions() {
   const list = data.missions.filter((m) => (filter === 'open' ? live(m) : !live(m))), past = data.missions.filter((m) => !live(m)).length;
   return [
     head('Missions', me.role === 'personnel' ? `You are cleared for level ${me.clearance} and below.` : 'The number is the mission level. From level 3, the people chosen must take part.', can && h('button.btn.go', { type: 'button', onclick() { missionForm(); } }, 'New mission')),
-    past || filter !== 'open' ? h('div.seg', { style: 'max-width:340px;margin-bottom:18px' }, [['open', 'Current'], ['past', `Past (${past})`]].map(([k, l]) => h('label', null, h('input', { type: 'radio', name: 'filter', checked: filter === k, 'data-k': 'filter-' + k, onchange() { filter = k; render(); } }), l))) : null,
+    past || filter !== 'open' ? h('div.row', { style: 'align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px' }, h('div.seg', { style: 'max-width:340px;margin:0' }, [['open', 'Current'], ['past', `Past (${past})`]].map(([k, l]) => h('label', null, h('input', { type: 'radio', name: 'filter', checked: filter === k, 'data-k': 'filter-' + k, onchange() { filter = k; render(); } }), l))), me.role === 'executive' && past ? sure('Clear past missions', 'Tap again to delete them all', (b) => run(b, 'clearPastMissions', {}, 'Past missions cleared'), '.quiet') : null) : null,
     list.length ? h('div', null, list.map((m) => {
       const open = opened.has(m.id), asks = m.roster?.filter((r) => r.state === 'requested').length;
       return h('article.file', null,

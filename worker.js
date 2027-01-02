@@ -2,7 +2,7 @@
 // the browser only ever receives what the signed-in person is cleared to see.
 import { DurableObject } from 'cloudflare:workers';
 
-const VERSION = '1.4.3';
+const VERSION = '1.4.4';
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SESSION_MS = { personnel: 24 * HOUR, operator: 12 * HOUR, executive: 4 * HOUR };
 const FAIL_WINDOW = 15 * MIN, FAILS_PER_IP = 3, FAILS_GLOBAL = 60, LOCK_MAX = 6 * HOUR, LOCK_RESET = 6 * HOUR;
@@ -172,7 +172,7 @@ const RULES = {
   joinMission: [['personnel', 'operator'], null, 'missions'], leaveMission: [['personnel', 'operator'], null, 'missions'],
   sendChat: [ALL, null, 'chatWrite'], deleteChat: [ALL, null, 'chatDelete'], clearChat: [ALL, null, 'chatDelete'], subscribe: [ALL], unsubscribe: [ALL], addFile: [STAFF], delFile: [STAFF], getFile: [ALL], record: [STAFF, 'records'], missionChat: [ALL], delMissionChat: [ALL],
   ackAnnouncement: [['personnel'], null, 'announcements'], askPublisher: [['personnel'], null, 'ask'], answerAsk: [STAFF, 'answer'], seenAsks: [ALL],
-  saveMission: [STAFF, 'missions'], deleteMission: [STAFF, 'missions'], decideJoin: [STAFF, 'decide'], saveDebrief: [STAFF, 'debrief'],
+  saveMission: [STAFF, 'missions'], deleteMission: [STAFF, 'missions'], clearPastMissions: [EXEC], decideJoin: [STAFF, 'decide'], saveDebrief: [STAFF, 'debrief'],
   saveAnnouncement: [STAFF, 'announcements'], deleteAnnouncement: [STAFF, 'announcements'],
   savePersonnel: [STAFF, 'personnel'], setMaintenance: [EXEC], events: [STAFF, 'signins'],
   decideDevice: [EXEC], resetDevices: [EXEC], unlock: [EXEC], lockCode: [EXEC], setGeofence: [EXEC], demote: [EXEC], setPerms: [EXEC], saveLevel: [EXEC], deleteLevel: [EXEC],
@@ -1009,6 +1009,13 @@ export class Core extends DurableObject {
     });
   }
   do_deleteMission(me, b, meta) { this.deletePost(me, meta, 'mission', 'Mission', b.id); }
+  do_clearPastMissions(me, meta) {
+    const gone = this.list('mission').filter((m) => ['completed', 'cancelled'].includes(m.status));
+    for (const m of gone) { this.del('mission', m.id); this.del('join', m.id); this.sql.exec('DELETE FROM mchat WHERE mission=?', m.id); this.sql.exec('DELETE FROM asks WHERE post=?', 'm:' + m.id); this.sql.exec('DELETE FROM files WHERE mission=?', m.id); }
+    this.act(me, meta, 'mission_delete', 'Past missions cleared', `${gone.length} removed`);
+    this.ping();
+    return { removed: gone.length };
+  }
   do_saveAnnouncement(me, b, meta) {
     if (b.pinned && !this.power(me, 'pin') && !(b.id && this.get('announcement', String(b.id))?.pinned)) throw new Refused(403, 'Your operator level cannot pin announcements.');
     return this.savePost(me, meta, 'announcement', 'Announcement', b, { title: str(b.title, 120, 'The title'), body: str(b.body, 4000, 'The announcement'), pinned: !!b.pinned });
