@@ -140,7 +140,11 @@ legend{font-weight:650;font-size:14px;padding:0;margin-bottom:6px}
 .file>button:hover{background:#291017}
 .file h3{font-size:18px;overflow-wrap:anywhere}
 .file .right{display:flex;gap:14px;align-items:center}
-.file .inside{border-top:1px solid var(--line);padding:22px 19px;background:var(--deep);display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:28px}
+.file .inside{border-top:1px solid var(--line);padding:22px 19px;background:var(--deep);display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:28px;position:relative;overflow:hidden}
+.file .inside>*{position:relative;z-index:1}
+.wmark{position:absolute;inset:0;z-index:0;pointer-events:none;user-select:none;overflow:hidden;display:flex;flex-wrap:wrap;gap:34px 46px;align-content:center;justify-content:center;transform:rotate(-24deg) scale(1.4);opacity:.055;font-weight:800;font-size:19px;letter-spacing:3px;text-transform:uppercase;color:var(--text)}
+.mchat .chat{grid-template-columns:minmax(0,1fr)}
+body.away .file .inside,body.away .mchat,body.away .call,body.away .pre{filter:blur(16px);transition:filter .08s}
 .file .inside h4{font-size:14px;margin-bottom:6px}
 .file dl{display:grid;gap:12px;align-content:start;font-size:14px}
 .file dt{color:var(--dim);font-size:13px}
@@ -268,12 +272,14 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 <dialog id="pop" aria-labelledby="popT"></dialog>
 <script>
 'use strict';
-const VERSION = '1.4.2';
+const VERSION = '1.4.3';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
 const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
 const STATUS = { planned: 'Planned', active: 'Active', completed: 'Completed', cancelled: 'Cancelled' };
 const ROLE = { personnel: 'Personnel', operator: 'Operator', executive: 'Executive' };
+const COUNTRIES = [['AF','Afghanistan'],['AL','Albania'],['DZ','Algeria'],['AD','Andorra'],['AO','Angola'],['AG','Antigua and Barbuda'],['AR','Argentina'],['AM','Armenia'],['AU','Australia'],['AT','Austria'],['AZ','Azerbaijan'],['BS','Bahamas'],['BH','Bahrain'],['BD','Bangladesh'],['BB','Barbados'],['BY','Belarus'],['BE','Belgium'],['BZ','Belize'],['BJ','Benin'],['BT','Bhutan'],['BO','Bolivia'],['BA','Bosnia and Herzegovina'],['BW','Botswana'],['BR','Brazil'],['BN','Brunei'],['BG','Bulgaria'],['BF','Burkina Faso'],['BI','Burundi'],['KH','Cambodia'],['CM','Cameroon'],['CA','Canada'],['CV','Cape Verde'],['CF','Central African Republic'],['TD','Chad'],['CL','Chile'],['CN','China'],['CO','Colombia'],['KM','Comoros'],['CG','Congo'],['CD','Congo (DR)'],['CR','Costa Rica'],['CI','Côte d’Ivoire'],['HR','Croatia'],['CU','Cuba'],['CY','Cyprus'],['CZ','Czechia'],['DK','Denmark'],['DJ','Djibouti'],['DM','Dominica'],['DO','Dominican Republic'],['EC','Ecuador'],['EG','Egypt'],['SV','El Salvador'],['GQ','Equatorial Guinea'],['ER','Eritrea'],['EE','Estonia'],['SZ','Eswatini'],['ET','Ethiopia'],['FJ','Fiji'],['FI','Finland'],['FR','France'],['GA','Gabon'],['GM','Gambia'],['GE','Georgia'],['DE','Germany'],['GH','Ghana'],['GR','Greece'],['GD','Grenada'],['GT','Guatemala'],['GN','Guinea'],['GW','Guinea-Bissau'],['GY','Guyana'],['HT','Haiti'],['HN','Honduras'],['HK','Hong Kong'],['HU','Hungary'],['IS','Iceland'],['IN','India'],['ID','Indonesia'],['IR','Iran'],['IQ','Iraq'],['IE','Ireland'],['IL','Israel'],['IT','Italy'],['JM','Jamaica'],['JP','Japan'],['JO','Jordan'],['KZ','Kazakhstan'],['KE','Kenya'],['KI','Kiribati'],['KW','Kuwait'],['KG','Kyrgyzstan'],['LA','Laos'],['LV','Latvia'],['LB','Lebanon'],['LS','Lesotho'],['LR','Liberia'],['LY','Libya'],['LI','Liechtenstein'],['LT','Lithuania'],['LU','Luxembourg'],['MO','Macau'],['MG','Madagascar'],['MW','Malawi'],['MY','Malaysia'],['MV','Maldives'],['ML','Mali'],['MT','Malta'],['MH','Marshall Islands'],['MR','Mauritania'],['MU','Mauritius'],['MX','Mexico'],['FM','Micronesia'],['MD','Moldova'],['MC','Monaco'],['MN','Mongolia'],['ME','Montenegro'],['MA','Morocco'],['MZ','Mozambique'],['MM','Myanmar'],['NA','Namibia'],['NR','Nauru'],['NP','Nepal'],['NL','Netherlands'],['NZ','New Zealand'],['NI','Nicaragua'],['NE','Niger'],['NG','Nigeria'],['KP','North Korea'],['MK','North Macedonia'],['NO','Norway'],['OM','Oman'],['PK','Pakistan'],['PW','Palau'],['PS','Palestine'],['PA','Panama'],['PG','Papua New Guinea'],['PY','Paraguay'],['PE','Peru'],['PH','Philippines'],['PL','Poland'],['PT','Portugal'],['QA','Qatar'],['RO','Romania'],['RU','Russia'],['RW','Rwanda'],['KN','Saint Kitts and Nevis'],['LC','Saint Lucia'],['VC','Saint Vincent and the Grenadines'],['WS','Samoa'],['SM','San Marino'],['ST','São Tomé and Príncipe'],['SA','Saudi Arabia'],['SN','Senegal'],['RS','Serbia'],['SC','Seychelles'],['SL','Sierra Leone'],['SG','Singapore'],['SK','Slovakia'],['SI','Slovenia'],['SB','Solomon Islands'],['SO','Somalia'],['ZA','South Africa'],['KR','South Korea'],['SS','South Sudan'],['ES','Spain'],['LK','Sri Lanka'],['SD','Sudan'],['SR','Suriname'],['SE','Sweden'],['CH','Switzerland'],['SY','Syria'],['TW','Taiwan'],['TJ','Tajikistan'],['TZ','Tanzania'],['TH','Thailand'],['TL','Timor-Leste'],['TG','Togo'],['TO','Tonga'],['TT','Trinidad and Tobago'],['TN','Tunisia'],['TR','Türkiye'],['TM','Turkmenistan'],['TV','Tuvalu'],['UG','Uganda'],['UA','Ukraine'],['AE','United Arab Emirates'],['GB','United Kingdom'],['US','United States'],['UY','Uruguay'],['UZ','Uzbekistan'],['VU','Vanuatu'],['VA','Vatican City'],['VE','Venezuela'],['VN','Vietnam'],['YE','Yemen'],['ZM','Zambia'],['ZW','Zimbabwe']];
+const CNAME = Object.fromEntries(COUNTRIES);
 // Everything a level can be allowed to do: {group: {id: [name, what it means]}}
 const POWER_GROUPS = {
   'Limits': {
@@ -733,12 +739,31 @@ function filesView(m) {
 }
 const toLocalInput = (ms) => { const d = new Date(ms), p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); };
 function countdown(ts) { const d = ts - Date.now(); if (d <= 0) return 'Started'; const h = Math.floor(d / 3600000), min = Math.floor((d % 3600000) / 60000), day = Math.floor(h / 24); if (day >= 1) return `in ${day}d ${h % 24}h`; if (h >= 1) return `in ${h}h ${min}m`; return `in ${min}m`; }
+function wmark() {
+  const name = (data.me && (data.me.name || 'Executive')) || '';
+  return h('div.wmark', { 'aria-hidden': 'true' }, Array.from({ length: 80 }, () => h('span', null, name)));
+}
+function missionChatView(m) {
+  if (!m.chat) return null;
+  const k = 'mchat-' + m.id;
+  const line = (c) => h(`div.msg.by-${c.role}` + (c.mine ? '.mine' : ''), null,
+    h('div.row.small', { style: 'gap:3px 9px;margin-bottom:4px' }, h('span.role.' + c.role, null, ROLE[c.role]), c.name && h('b', null, c.name), c.mine && h('span.dim', null, 'You')),
+    h('div.pre', null, c.body),
+    h('div.row', { style: 'gap:10px' }, h('small', null, when(c.at)), c.canDel && sure('Delete', 'Tap again', (b) => run(b, 'delMissionChat', { msg: c.id }, 'Message deleted'), '.quiet')));
+  const send = async (ev) => { ev.preventDefault(); const body = (drafts[k] || '').trim(); if (!body) return; if (await run(ev.target.querySelector('button'), 'missionChat', { id: m.id, body }, null)) { delete drafts[k]; render(); } };
+  return h('div.mchat', { style: 'margin-top:18px' }, h('h4', null, 'Mission chat'),
+    h('p.small.dim', null, m.chatOpen ? 'Private to everyone taking part, the operator who posted it, and the executive.' : 'This mission is closed \u2014 the chat is now read-only.'),
+    h('div.chat', null, h('div.talk', null,
+      h('div.flow', null, m.chat.length ? m.chat.map(line) : h('p.dim', null, 'No messages yet.')),
+      m.chatOpen ? h('form', { onsubmit: send }, keep('textarea.grow', k, { rows: 1, maxlength: 1000, placeholder: 'Message the mission team', 'aria-label': 'Mission message', onkeydown: enterSends }), h('button.btn.go', { type: 'submit' }, 'Send')) : null)));
+}
 function missionForm(m) {
   const hint = h('p.hint', { style: 'margin-top:6px' }), lvls = [1, 2, 3, 4, 5].filter((n) => n <= data.me.powers.missionMax);
   const need = h('fieldset.panel', null, h('legend', { style: 'padding:0 6px' }, 'Who must take part'),
     h('div.row', { style: 'gap:2px 20px' }, [1, 2, 3, 4, 5].map((n) => h('label.check', { 'data-lv': n }, h('input', { type: 'checkbox', name: 'reqLevel', value: n, checked: !!m?.reqLevels?.includes(n) }), h('span', null, `Clearance ${n}`)))),
     data.operatorNames.length ? h('div', { style: 'margin-top:10px;max-height:170px;overflow-y:auto' }, data.operatorNames.map((o) => check('reqOperator', o.name, `Operator level ${o.level}`, m?.reqOperators?.includes(o.id), o.id))) : null,
-    h('div', { style: 'margin-top:14px' }, choose('Demotion if they do not take part', 'demote', [1, 2, 3, 4].map((n) => [n, `${n} ${n === 1 ? 'level' : 'levels'}`]), m?.demote || 1, 'Nobody is demoted automatically. An executive decides from the mission page.', '.words')));
+    h('div', { style: 'margin-top:14px' }, choose('Demotion if they do not take part', 'demote', [1, 2, 3, 4].map((n) => [n, `${n} ${n === 1 ? 'level' : 'levels'}`]), m?.demote || 1, 'Nobody is demoted automatically. An executive decides from the mission page.', '.words')),
+    h('div', { style: 'margin-top:14px' }, field('Punishment if they do not take part', 'Shown to everyone who must join. Spell out what happens, to make skipping it a real risk.', h('textarea', { name: 'punish', rows: 3, maxlength: 500, placeholder: 'e.g. Demotion to level 1 and a formal review.', value: m?.punish || '' }))));
   const danger = choose('Mission level', 'level', lvls.map((n) => [n, String(n)]), m?.level || 1); danger.append(hint);
   const see = levelPick(m?.clearance || 1, 'Who can see it: this clearance and above. Everyone below sees nothing.');
   const update = () => {
@@ -757,7 +782,7 @@ function missionForm(m) {
     choose('Status', 'status', Object.entries(STATUS), m?.status || 'planned', null, '.words'),
     labelPick(m?.label), (!m || m.own) && namePick(m?.disclose),
   ], async (f) => {
-    await api('saveMission', { id: m?.id, title: f.get('title'), details: f.get('details'), status: f.get('status'), when: f.get('when'), place: f.get('place'), level: Number(f.get('level')), reqLevels: f.getAll('reqLevel').map(Number), reqOperators: f.getAll('reqOperator'), demote: Number(f.get('demote')), starts: f.get('starts') ? new Date(f.get('starts')).getTime() : 0, cap: Number(f.get('cap')) || 0, ...post(f) });
+    await api('saveMission', { id: m?.id, title: f.get('title'), details: f.get('details'), status: f.get('status'), when: f.get('when'), place: f.get('place'), level: Number(f.get('level')), reqLevels: f.getAll('reqLevel').map(Number), reqOperators: f.getAll('reqOperator'), demote: Number(f.get('demote')), starts: f.get('starts') ? new Date(f.get('starts')).getTime() : 0, cap: Number(f.get('cap')) || 0, punish: f.get('punish'), ...post(f) });
     return m ? 'Mission saved' : 'Mission published';
   }, m ? 'Save mission' : 'Publish mission');
 }
@@ -810,9 +835,11 @@ function missions() {
           h('div', null, h('h3', null, m.title), h('div.facts', null, h('span.state' + (m.status === 'active' ? '.green' : ''), null, STATUS[m.status]), m.when && h('span', null, m.when), m.starts && live(m) && h('span', null, countdown(m.starts)), m.seats?.cap && h('span', null, `${m.seats.taken}/${m.seats.cap} places`),
             live(m) && m.must && m.joined !== 'joined' && h('span.new', null, 'You must take part'), m.joined === 'joined' && h('span.green.state', null, 'Taking part'), m.joined === 'requested' && h('span', null, 'Request sent'), asks ? h('span.new', null, `${plural(asks, 'request')} to answer`) : null)),
           h('div.right', null, stamp(m.label), lvl(m.clearance))),
-        open && h('div.inside', null,
-          h('div', null, h('h4', null, 'What you need to know'), h('p.pre', null, m.details), more(m), m.debrief && debriefView(m), me.role !== 'executive' && !m.own && answer(m), m.roster && roster(m),
-            m.going && h('div.roster', null, h('h4', null, 'Taking part'), h('p', null, m.going.join(', ') || 'Nobody yet')), filesView(m), questions(m, 'mission'),
+        open && h('div.inside', null, wmark(),
+          h('div', null, h('h4', null, 'What you need to know'), h('p.pre', null, m.details), more(m),
+            m.level >= 3 && m.punish && h('div.notice.hot', { style: 'margin-top:14px' }, h('b', null, 'If you do not take part'), h('p.pre', { style: 'margin:4px 0 0' }, m.punish)),
+            m.debrief && debriefView(m), me.role !== 'executive' && !m.own && answer(m), m.roster && roster(m),
+            m.going && h('div.roster', null, h('h4', null, 'Taking part'), h('p', null, m.going.join(', ') || 'Nobody yet')), filesView(m), missionChatView(m), questions(m, 'mission'),
             can && m.editable && h('div.row', { style: 'margin-top:22px' }, h('button.btn.sm', { type: 'button', onclick() { missionForm(m); } }, 'Edit mission'), me.powers.debrief && h('button.btn.sm' + (live(m) ? '.go' : ''), { type: 'button', onclick() { debriefForm(m); } }, m.debrief ? 'Edit debrief' : live(m) ? 'Complete and debrief' : 'Write debrief'), sure('Delete', 'Tap again to delete', (b) => run(b, 'deleteMission', { id: m.id }, 'Mission deleted')))),
           h('dl', null, [['Mission level', `${m.level}, ${m.level >= 3 ? 'required' : 'optional'}`], m.level >= 3 && ['Must take part', [m.reqLevels.length && `Clearance ${m.reqLevels.join(', ')}`, m.reqOperators?.length && data.operatorNames.filter((o) => m.reqOperators.includes(o.id)).map((o) => o.name).join(', ')].filter(Boolean).join(', ') || 'Chosen operators'], m.level >= 3 && ['Demotion if missed', plural(m.demote, 'level')], m.when && ['When', m.when], m.place && ['Where', m.place], m.starts && ['Starts', new Date(m.starts).toLocaleString() + ' (' + countdown(m.starts) + ')'], m.seats?.cap && ['Places', `${m.seats.taken} of ${m.seats.cap} taken`],
             ['Posted by', m.realBy && m.realBy !== m.by ? `${m.realBy} (undisclosed)` : m.by], ['Last updated', when(m.updated)]].filter(Boolean).map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b))))));
@@ -878,6 +905,11 @@ function chat() {
         h('form', { id: 'chatform', onsubmit: send }, keep('textarea.grow', k, { rows: 1, maxlength: 1000, placeholder: 'Write to everyone', 'aria-label': 'Message', onkeydown: enterSends }), h('button.btn.go', { type: 'submit' }, 'Send'))] : h('p.dim', { style: 'padding:14px 20px' }, 'Your level can read this chat but not write in it.')))];
 }
 const enterSends = (e) => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); e.target.form.requestSubmit(); } };
+// Blur sensitive content the moment the app loses focus, so the app-switcher snapshot and any glance reveal nothing.
+{ const away = (on) => document.body.classList.toggle('away', on);
+  document.addEventListener('visibilitychange', () => away(document.hidden));
+  addEventListener('blur', () => away(true)); addEventListener('focus', () => away(false));
+  addEventListener('pagehide', () => away(true)); addEventListener('pageshow', () => away(false)); }
 
 /* ── announcements ── */
 function announcementForm(a) {
@@ -948,6 +980,7 @@ function accountForm(kind, u) {
     h('div', null, data.me.role === 'executive' && check('bind', 'Lock the code to one device', 'You approve the first device they use. Any other device locks the code until you unlock it.', u ? u.bind : true),
       data.me.role === 'executive' && check('allowVpn', 'Let them in with a VPN', 'For someone who is blocked by mistake, for example while travelling.', u?.allowVpn),
       u && (data.me.powers.disable ? check : (n, l, t, on) => on && h('input', { type: 'hidden', name: n, value: 'on' }))('disabled', 'Disable access', 'Signs them out and blocks the code until this is turned off.', u.disabled)),
+    u && data.me.role === 'executive' && h('div', { style: 'margin-top:14px;border-top:1px solid var(--line);padding-top:14px' }, h('p.hint', { style: 'margin-bottom:8px' }, `Permanently remove ${u.name}. Their code stops working and their account is deleted.`), sure(op ? 'Delete operator' : 'Delete personnel', 'Tap again to delete for good', async (b) => { if (await run(b, op ? 'deleteOperator' : 'deletePersonnel', { id: u.id }, u.name + ' removed')) $('#dlg').close(); }, '.red')),
     u && data.me.role === 'executive' && h('div', { style: 'margin-top:4px' }, h('p.hint', { style: 'margin-bottom:8px' }, u.locked ? (u.locked.until ? 'This code is locked for a set time.' : u.locked.duress ? 'Locked after a duress sign-in.' : u.locked.by === 'exec' ? 'Locked until you unlock it.' : 'Locked because it was used on another device.') : 'Lock this code to stop it signing in, for a while or until you unlock it.'),
       h('div.row', { style: 'gap:8px;flex-wrap:wrap' }, u.locked
         ? sure('Unlock', 'Tap again to unlock', (b) => run(b, 'unlock', { role: kind, id: u.id }, u.name + ' unlocked'), '.go')
@@ -1270,9 +1303,9 @@ function system() {
       h('div.row', null, h('button.btn.go', { type: 'button', onclick: backupForm }, 'Download backup'), h('button.btn', { type: 'button', onclick: restoreForm }, 'Restore from file')))),
     h('section', null, h('h2', null, 'Geofenced countries'), h('div.panel.stack', { style: 'max-width:640px' },
       h('p.dim', null, 'Sign-ins from these countries are not logged or emailed. Everything else, including VPN and lockout checks, still works normally.'),
-      h('form.row', { async onsubmit(ev) { ev.preventDefault(); const v = (ev.target.geo.value || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2); if (v.length === 2 && await run(ev.target.querySelector('button'), 'setGeofence', { countries: [...new Set([...(data.geofence || []), v])] }, v + ' geofenced')) ev.target.reset(); } },
-        h('div.grow', { style: 'min-width:200px' }, h('input', { name: 'geo', maxlength: 2, placeholder: 'Country code, e.g. RU', 'aria-label': 'Country code', style: 'text-transform:uppercase' })), h('button.btn.go', { type: 'submit' }, 'Add')),
-      (data.geofence || []).length ? h('div.row', { style: 'flex-wrap:wrap;gap:8px' }, (data.geofence || []).map((c) => h('span.codetag', { style: 'display:inline-flex;align-items:center;gap:7px' }, c, h('button', { type: 'button', title: 'Remove ' + c, style: 'background:none;border:0;color:inherit;cursor:pointer;font-size:14px;line-height:1', onclick(e) { run(e.currentTarget, 'setGeofence', { countries: (data.geofence || []).filter((k) => k !== c) }, c + ' removed'); } }, '\u2715')))) : h('p.hint', null, 'No countries are geofenced.'))),
+      h('form.row', { async onsubmit(ev) { ev.preventDefault(); const v = ev.target.geo.value; if (v && await run(ev.target.querySelector('button'), 'setGeofence', { countries: [...new Set([...(data.geofence || []), v])] }, (CNAME[v] || v) + ' geofenced')) ev.target.reset(); } },
+        h('div.grow', { style: 'min-width:220px' }, h('select', { name: 'geo', 'aria-label': 'Country', required: true, style: 'width:100%' }, h('option', { value: '' }, 'Choose a country\u2026'), COUNTRIES.filter(([c]) => !(data.geofence || []).includes(c)).map(([c, n]) => h('option', { value: c }, `${n} (${c})`)))), h('button.btn.go', { type: 'submit' }, 'Add')),
+      (data.geofence || []).length ? h('div.row', { style: 'flex-wrap:wrap;gap:8px' }, (data.geofence || []).map((c) => h('span.codetag', { style: 'display:inline-flex;align-items:center;gap:7px' }, `${CNAME[c] || 'Unknown'} (${c})`, h('button', { type: 'button', title: 'Remove ' + (CNAME[c] || c), style: 'background:none;border:0;color:inherit;cursor:pointer;font-size:14px;line-height:1', onclick(e) { run(e.currentTarget, 'setGeofence', { countries: (data.geofence || []).filter((k) => k !== c) }, (CNAME[c] || c) + ' removed'); } }, '\u2715')))) : h('p.hint', null, 'No countries are geofenced.'))),
     h('section', null, h('h2', null, 'Networks'), h('p.dim', { style: 'margin:-6px 0 14px;max-width:64ch' }, 'Every network operators and personnel have signed in from, listed once. Block one and nobody can get in from it.'),
       data.networks.length ? h('div.list', null, data.networks.map((n) => h('div.item.row', null, h('div.grow', { style: 'min-width:230px' },
         h('div.row', { style: 'gap:2px 12px' }, h('b', null, n.ip), h('span', null, n.place || 'Unknown location'), n.blocked && h('span.red.state', null, 'Blocked'), n.hosting && h('span.amber.small', null, 'Possible VPN or proxy')),

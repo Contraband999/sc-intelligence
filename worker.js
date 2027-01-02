@@ -2,7 +2,7 @@
 // the browser only ever receives what the signed-in person is cleared to see.
 import { DurableObject } from 'cloudflare:workers';
 
-const VERSION = '1.4.2';
+const VERSION = '1.4.3';
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SESSION_MS = { personnel: 24 * HOUR, operator: 12 * HOUR, executive: 4 * HOUR };
 const FAIL_WINDOW = 15 * MIN, FAILS_PER_IP = 3, FAILS_GLOBAL = 60, LOCK_MAX = 6 * HOUR, LOCK_RESET = 6 * HOUR;
@@ -170,7 +170,7 @@ const MEMBERS = ['personnel', 'operator'];
 const RULES = {
   sync: [ALL], signOut: [ALL], switchView: [ALL], seenMessages: [ALL], sendMessage: [['personnel', 'operator'], null, 'message'],
   joinMission: [['personnel', 'operator'], null, 'missions'], leaveMission: [['personnel', 'operator'], null, 'missions'],
-  sendChat: [ALL, null, 'chatWrite'], deleteChat: [ALL, null, 'chatDelete'], clearChat: [ALL, null, 'chatDelete'], subscribe: [ALL], unsubscribe: [ALL], addFile: [STAFF], delFile: [STAFF], getFile: [ALL], record: [STAFF, 'records'],
+  sendChat: [ALL, null, 'chatWrite'], deleteChat: [ALL, null, 'chatDelete'], clearChat: [ALL, null, 'chatDelete'], subscribe: [ALL], unsubscribe: [ALL], addFile: [STAFF], delFile: [STAFF], getFile: [ALL], record: [STAFF, 'records'], missionChat: [ALL], delMissionChat: [ALL],
   ackAnnouncement: [['personnel'], null, 'announcements'], askPublisher: [['personnel'], null, 'ask'], answerAsk: [STAFF, 'answer'], seenAsks: [ALL],
   saveMission: [STAFF, 'missions'], deleteMission: [STAFF, 'missions'], decideJoin: [STAFF, 'decide'], saveDebrief: [STAFF, 'debrief'],
   saveAnnouncement: [STAFF, 'announcements'], deleteAnnouncement: [STAFF, 'announcements'],
@@ -198,6 +198,7 @@ export class Core extends DurableObject {
       CREATE TABLE IF NOT EXISTS push(endpoint TEXT PRIMARY KEY, data TEXT);
       CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, mission TEXT, name TEXT, type TEXT, size INTEGER, data TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY AUTOINCREMENT, who TEXT, at INTEGER, type TEXT, title TEXT, clearance INTEGER, mission TEXT);
+      CREATE TABLE IF NOT EXISTS mchat(id INTEGER PRIMARY KEY AUTOINCREMENT, mission TEXT, role TEXT, uid TEXT, name TEXT, body TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS msgs(id INTEGER PRIMARY KEY AUTOINCREMENT, thread TEXT, mine INTEGER, body TEXT, at INTEGER, seen INTEGER);
       CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT, uid TEXT, name TEXT, body TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS asks(id INTEGER PRIMARY KEY AUTOINCREMENT, post TEXT, uid TEXT, mine INTEGER, exec INTEGER, body TEXT, at INTEGER, seen INTEGER);
@@ -581,6 +582,13 @@ export class Core extends DurableObject {
     const going = Object.entries(joins).filter(([key]) => this.person(...key.split(':')));
     out.seats = { cap: m.cap || 0, taken: going.filter(([, j]) => j.state === 'joined' || j.state === 'requested').length };
     out.files = this.sql.exec('SELECT id,name,type,size FROM files WHERE mission=?', m.id).toArray();
+    const seat = me.duress ? null : this.inMission(me, m);
+    if (seat) {
+      out.chatOpen = !['completed', 'cancelled'].includes(m.status);
+      out.chat = this.sql.exec('SELECT id,role,uid,name,body,at FROM mchat WHERE mission=? ORDER BY id', m.id).toArray().map((c) => ({
+        id: c.id, role: c.role, name: c.name, body: c.body, at: c.at, mine: c.role === me.role && c.uid === me.uid, canDel: seat === 'owner' || (c.role === me.role && c.uid === me.uid),
+      }));
+    }
     if (m.editable) {
       // The publisher gets who they are and what they wrote; where they signed from is for executives.
       out.reqOperators = reqOperators;
@@ -915,7 +923,7 @@ export class Core extends DurableObject {
   deletePost(me, meta, kind, label, id) {
     const old = this.owned(me, kind, id);
     this.del(kind, String(id));
-    if (kind === 'mission') { this.del('join', String(id)); this.sql.exec('DELETE FROM asks WHERE post=?', 'm:' + id); this.sql.exec('DELETE FROM files WHERE mission=?', String(id)); }
+    if (kind === 'mission') { this.del('join', String(id)); this.sql.exec('DELETE FROM mchat WHERE mission=?', String(id)); this.sql.exec('DELETE FROM asks WHERE post=?', 'm:' + id); this.sql.exec('DELETE FROM files WHERE mission=?', String(id)); }
     else { this.del('reads', String(id)); this.sql.exec('DELETE FROM asks WHERE post=?', String(id)); }
     this.act(me, meta, `${kind}_delete`, `${label} deleted`, old.title);
     this.ping();
@@ -929,6 +937,34 @@ export class Core extends DurableObject {
     const reach = me.role === 'executive' ? 5 : this.power(me, 'reach');
     const rows = this.sql.exec('SELECT at,type,title,clearance FROM history WHERE who=? ORDER BY at DESC', role + ':' + String(b.id)).toArray();
     return { name: u.name, role, clearance: u.clearance, level: u.level, entries: rows.map((r) => (r.clearance > reach ? { at: r.at, type: r.type, clearance: r.clearance, redacted: true } : { at: r.at, type: r.type, title: r.title, clearance: r.clearance })) };
+  }
+  inMission(me, m) {
+    if (me.role === 'executive' || me.boss) return 'owner';
+    if (me.role === 'operator' && (m.byId === me.uid || (this.power(me, 'editOthers') && m.clearance <= this.power(me, 'reach')))) return 'owner';
+    const j = (this.get('join', m.id) || {})[`${me.role}:${me.uid}`];
+    return j?.state === 'joined' ? 'member' : null;
+  }
+  do_missionChat(me, b) {
+    const m = this.get('mission', String(b.id));
+    if (!m) throw new Refused(404, 'That mission no longer exists.');
+    m.id = String(b.id);
+    if (me.duress || !this.inMission(me, m)) throw new Refused(403, 'You are not part of this mission.');
+    if (['completed', 'cancelled'].includes(m.status)) throw new Refused(423, 'This mission is closed, so its chat is read-only.');
+    const body = str(b.body, 1000, 'The message');
+    if (this.sql.exec('SELECT COUNT(*) n FROM mchat WHERE mission=? AND role=? AND uid=? AND at>?', m.id, me.role, me.uid, Date.now() - MIN).one().n >= 20) throw new Refused(429, 'You are sending messages too fast. Wait a moment.');
+    this.sql.exec('INSERT INTO mchat(mission,role,uid,name,body,at) VALUES(?,?,?,?,?,?)', m.id, me.role, me.uid, me.role === 'executive' || me.boss ? this.execName() : me.name, body, Date.now());
+    this.ping();
+  }
+  do_delMissionChat(me, b) {
+    const row = this.sql.exec('SELECT * FROM mchat WHERE id=?', Number(b.msg)).toArray()[0];
+    if (!row) throw new Refused(404, 'That message is already gone.');
+    const m = this.get('mission', String(row.mission));
+    if (m) m.id = String(row.mission);
+    const owner = m && this.inMission(me, m) === 'owner', own = row.role === me.role && row.uid === me.uid;
+    const amExec = me.role === 'executive' || me.boss;
+    if (!own && !(owner && (amExec || row.role !== 'executive'))) throw new Refused(403, 'You cannot delete that message.');
+    this.sql.exec('DELETE FROM mchat WHERE id=?', row.id);
+    this.ping();
   }
   do_addFile(me, b, meta) {
     this.owned(me, 'mission', b.mission);
@@ -969,6 +1005,7 @@ export class Core extends DurableObject {
       title: str(b.title, 120, 'The mission name'), details: str(b.details, 8000, 'What they need to know'),
       status: STATUSES.includes(b.status) ? b.status : 'planned', place: str(b.place, 120), when: str(b.when, 120),
       cap: Math.max(0, Math.min(999, Math.round(Number(b.cap)) || 0)), starts: Number(b.starts) > 0 ? Number(b.starts) : 0,
+      punish: must ? str(b.punish, 500) : '',
     });
   }
   do_deleteMission(me, b, meta) { this.deletePost(me, meta, 'mission', 'Mission', b.id); }
