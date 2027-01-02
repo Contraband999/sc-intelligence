@@ -272,7 +272,7 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 <dialog id="pop" aria-labelledby="popT"></dialog>
 <script>
 'use strict';
-const VERSION = '1.4.4';
+const VERSION = '1.4.5';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
 const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
@@ -728,7 +728,7 @@ const more = (o) => [o.notes && h('div', { style: 'margin-top:20px' }, h('h4', n
 const post = (f) => ({ notes: f.get('notes'), contact: f.get('contact'), clearance: Number(f.get('clearance')), label: f.get('label'), disclose: f.get('disclose') !== 'no' });
 
 /* ── missions ── */
-const MISSION_HINT = (n) => (n < 3 ? 'Level 1 and 2 missions are optional. People ask to join and you accept or decline.' : 'Level 3, 4 and 5 missions are required. Choose who must take part below.');
+const MISSION_HINT = (n) => 'Mission level is how serious it is and whether people must join \u2014 not who can see it. ' + (n < 3 ? 'Levels 1 and 2 are optional: anyone cleared to see it can ask to join, and you accept or decline.' : 'Levels 3, 4 and 5 are required: the people you choose below must take part or face the punishment.');
 function filesView(m) {
   const can = m.editable, list = m.files || [];
   const open = async (f, host) => { host.replaceChildren(h('span.small.dim', null, 'Loading\u2026')); try { const r = await api('getFile', { id: f.id }), url = 'data:' + (r.type || 'application/octet-stream') + ';base64,' + r.data; host.replaceChildren((r.type || '').startsWith('image/') ? h('img', { src: url, alt: f.name, style: 'max-width:100%;border-radius:10px;margin-top:8px' }) : h('a.btn.sm', { href: url, download: f.name, style: 'margin-top:8px;display:inline-block' }, 'Download ' + f.name)); } catch (e) { host.replaceChildren(h('span.small.red', null, 'Could not open that file.')); } };
@@ -765,7 +765,7 @@ function missionForm(m) {
     h('div', { style: 'margin-top:14px' }, choose('Demotion if they do not take part', 'demote', [1, 2, 3, 4].map((n) => [n, `${n} ${n === 1 ? 'level' : 'levels'}`]), m?.demote || 1, 'Nobody is demoted automatically. An executive decides from the mission page.', '.words')),
     h('div', { style: 'margin-top:14px' }, field('Punishment if they do not take part', 'Shown to everyone who must join. Spell out what happens, to make skipping it a real risk.', h('textarea', { name: 'punish', rows: 3, maxlength: 500, placeholder: 'e.g. Demotion to level 1 and a formal review.', value: m?.punish || '' }))));
   const danger = choose('Mission level', 'level', lvls.map((n) => [n, String(n)]), m?.level || 1); danger.append(hint);
-  const see = levelPick(m?.clearance || 1, 'Who can see it: this clearance and above. Everyone below sees nothing.');
+  const see = levelPick(m?.clearance || 1, 'Clearance to see it: only people at this clearance or higher can open the mission. Everyone below never knows it exists. This is about secrecy, not whether anyone has to join.');
   const update = () => {
     const n = Number(danger.querySelector(':checked')?.value || 1), c = Number(see.querySelector(':checked')?.value || 1);
     hint.textContent = MISSION_HINT(n); need.hidden = n < 3;
@@ -775,6 +775,7 @@ function missionForm(m) {
   openForm(m ? 'Edit mission' : 'New mission', [
     field('Mission name', null, h('input', { name: 'title', maxlength: 120, required: true, value: m?.title || '' })),
     field('What the mission is', 'What they need to know.', h('textarea', { name: 'details', rows: 7, maxlength: 8000, required: true, value: m?.details || '' })),
+    h('div.panel', { style: 'padding:12px 14px' }, h('p.hint', { style: 'margin:0' }, h('b', null, 'Two different things.'), ' ', h('b', null, 'Clearance'), ' decides who can SEE the mission (secrecy). ', h('b', null, 'Mission level'), ' decides how serious it is and whether the people you pick MUST take part. A mission can be low clearance but high level, or the other way round.')),
     see, danger, need,
     h('div.pair', null, field('When', null, h('input', { name: 'when', maxlength: 120, placeholder: 'Saturday 21:00', value: m?.when || '' })), field('Where', null, h('input', { name: 'place', maxlength: 120, value: m?.place || '' }))),
     h('div.pair', null, field('Starts (optional)', 'Shows a countdown; required people get a phone reminder an hour before.', h('input', { name: 'starts', type: 'datetime-local', value: m?.starts ? toLocalInput(m.starts) : '' })), field('Places (optional)', '0 means no limit. Each person who applies takes a place.', h('input', { name: 'cap', type: 'number', min: 0, max: 999, value: m?.cap || '' }))),
