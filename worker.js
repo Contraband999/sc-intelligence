@@ -2,7 +2,7 @@
 // the browser only ever receives what the signed-in person is cleared to see.
 import { DurableObject } from 'cloudflare:workers';
 
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SESSION_MS = { personnel: 24 * HOUR, operator: 12 * HOUR, executive: 4 * HOUR };
 const FAIL_WINDOW = 15 * MIN, FAILS_PER_IP = 3, FAILS_GLOBAL = 60, LOCK_MAX = 6 * HOUR, LOCK_RESET = 6 * HOUR;
@@ -170,7 +170,7 @@ const MEMBERS = ['personnel', 'operator'];
 const RULES = {
   sync: [ALL], signOut: [ALL], switchView: [ALL], seenMessages: [ALL], sendMessage: [['personnel', 'operator'], null, 'message'],
   joinMission: [['personnel', 'operator'], null, 'missions'], leaveMission: [['personnel', 'operator'], null, 'missions'],
-  sendChat: [ALL, null, 'chatWrite'], deleteChat: [ALL, null, 'chatDelete'], clearChat: [ALL, null, 'chatDelete'], subscribe: [ALL], unsubscribe: [ALL],
+  sendChat: [ALL, null, 'chatWrite'], deleteChat: [ALL, null, 'chatDelete'], clearChat: [ALL, null, 'chatDelete'], subscribe: [ALL], unsubscribe: [ALL], addFile: [STAFF], delFile: [STAFF], getFile: [ALL],
   ackAnnouncement: [['personnel'], null, 'announcements'], askPublisher: [['personnel'], null, 'ask'], answerAsk: [STAFF, 'answer'], seenAsks: [ALL],
   saveMission: [STAFF, 'missions'], deleteMission: [STAFF, 'missions'], decideJoin: [STAFF, 'decide'], saveDebrief: [STAFF, 'debrief'],
   saveAnnouncement: [STAFF, 'announcements'], deleteAnnouncement: [STAFF, 'announcements'],
@@ -196,6 +196,7 @@ export class Core extends DurableObject {
       CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, sid TEXT, role TEXT, uid TEXT, exp INTEGER, data TEXT);
       CREATE TABLE IF NOT EXISTS fails(ip TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS push(endpoint TEXT PRIMARY KEY, data TEXT);
+      CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, mission TEXT, name TEXT, type TEXT, size INTEGER, data TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS msgs(id INTEGER PRIMARY KEY AUTOINCREMENT, thread TEXT, mine INTEGER, body TEXT, at INTEGER, seen INTEGER);
       CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT, uid TEXT, name TEXT, body TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS asks(id INTEGER PRIMARY KEY AUTOINCREMENT, post TEXT, uid TEXT, mine INTEGER, exec INTEGER, body TEXT, at INTEGER, seen INTEGER);
@@ -578,6 +579,7 @@ export class Core extends DurableObject {
     if (me.role !== 'executive') Object.assign(out, { must: this.mustJoin(m, me.role, me.uid, me.user.clearance), joined: mine?.state || null });
     const going = Object.entries(joins).filter(([key]) => this.person(...key.split(':')));
     out.seats = { cap: m.cap || 0, taken: going.filter(([, j]) => j.state === 'joined' || j.state === 'requested').length };
+    out.files = this.sql.exec('SELECT id,name,type,size FROM files WHERE mission=?', m.id).toArray();
     if (m.editable) {
       // The publisher gets who they are and what they wrote; where they signed from is for executives.
       out.reqOperators = reqOperators;
@@ -903,10 +905,38 @@ export class Core extends DurableObject {
   deletePost(me, meta, kind, label, id) {
     const old = this.owned(me, kind, id);
     this.del(kind, String(id));
-    if (kind === 'mission') { this.del('join', String(id)); this.sql.exec('DELETE FROM asks WHERE post=?', 'm:' + id); }
+    if (kind === 'mission') { this.del('join', String(id)); this.sql.exec('DELETE FROM asks WHERE post=?', 'm:' + id); this.sql.exec('DELETE FROM files WHERE mission=?', String(id)); }
     else { this.del('reads', String(id)); this.sql.exec('DELETE FROM asks WHERE post=?', String(id)); }
     this.act(me, meta, `${kind}_delete`, `${label} deleted`, old.title);
     this.ping();
+  }
+  do_addFile(me, b, meta) {
+    this.owned(me, 'mission', b.mission);
+    const name = str(b.name, 140, 'The file name'), raw = String(b.data || '').replace(/^data:[^,]*,/, ''), bytes = Math.floor(raw.length * 3 / 4);
+    if (!raw) throw new Refused(400, 'That file is empty.');
+    if (bytes > 1024 * 1024) throw new Refused(400, 'Files must be 1 MB or smaller.');
+    if (this.sql.exec('SELECT COUNT(*) n FROM files WHERE mission=?', String(b.mission)).one().n >= 6) throw new Refused(409, 'A mission can hold up to 6 files.');
+    const id = randomHex(8);
+    this.sql.exec('INSERT INTO files(id,mission,name,type,size,data,at) VALUES(?,?,?,?,?,?,?)', id, String(b.mission), name, String(b.type || '').slice(0, 80), bytes, raw, Date.now());
+    this.act(me, meta, null, 'Added a mission file', `${name} (${bytes / 1024 | 0} KB)`);
+    this.ping();
+    return { id };
+  }
+  do_delFile(me, b, meta) {
+    const f = this.sql.exec('SELECT id,mission,name FROM files WHERE id=?', String(b.id)).toArray()[0];
+    if (!f) return;
+    this.owned(me, 'mission', f.mission);
+    this.sql.exec('DELETE FROM files WHERE id=?', f.id);
+    this.act(me, meta, null, 'Removed a mission file', f.name);
+    this.ping();
+  }
+  do_getFile(me, b) {
+    const f = this.sql.exec('SELECT * FROM files WHERE id=?', String(b.id)).toArray()[0];
+    if (!f) throw new Refused(404, 'That file no longer exists.');
+    const m = this.get('mission', f.mission);
+    const ok = !me.duress && !!m && (me.role === 'executive' || (me.role === 'personnel' ? m.clearance <= me.user.clearance : (m.clearance <= this.power(me, 'reach') || m.byId === me.uid || (m.reqOperators || []).includes(me.uid))));
+    if (!ok) throw new Refused(403, 'You cannot open that file.');
+    return { name: f.name, type: f.type, data: f.data };
   }
   do_saveMission(me, b, meta) {
     const danger = level(b.level), see = level(b.clearance), must = danger >= REQUIRED_FROM;

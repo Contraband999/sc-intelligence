@@ -268,7 +268,7 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 <dialog id="pop" aria-labelledby="popT"></dialog>
 <script>
 'use strict';
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
 const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
@@ -722,6 +722,14 @@ const post = (f) => ({ notes: f.get('notes'), contact: f.get('contact'), clearan
 
 /* ── missions ── */
 const MISSION_HINT = (n) => (n < 3 ? 'Level 1 and 2 missions are optional. People ask to join and you accept or decline.' : 'Level 3, 4 and 5 missions are required. Choose who must take part below.');
+function filesView(m) {
+  const can = m.editable, list = m.files || [];
+  const open = async (f, host) => { host.replaceChildren(h('span.small.dim', null, 'Loading\u2026')); try { const r = await api('getFile', { id: f.id }), url = 'data:' + (r.type || 'application/octet-stream') + ';base64,' + r.data; host.replaceChildren((r.type || '').startsWith('image/') ? h('img', { src: url, alt: f.name, style: 'max-width:100%;border-radius:10px;margin-top:8px' }) : h('a.btn.sm', { href: url, download: f.name, style: 'margin-top:8px;display:inline-block' }, 'Download ' + f.name)); } catch (e) { host.replaceChildren(h('span.small.red', null, 'Could not open that file.')); } };
+  const rows = list.map((f) => { const host = h('div'); return h('div', { style: 'margin:6px 0' }, h('div.row', { style: 'gap:10px;align-items:center;flex-wrap:wrap' }, h('b', null, f.name), h('span.small.dim', null, ((f.size / 1024) | 0 || 1) + ' KB'), h('button.btn.sm', { type: 'button', onclick() { open(f, host); } }, 'Open'), can && sure('Remove', 'Tap again', (b) => run(b, 'delFile', { id: f.id }, 'File removed'))), host); });
+  const add = can && list.length < 6 ? h('label.btn.sm', { style: 'cursor:pointer;margin-top:8px;display:inline-block' }, 'Add file', h('input', { type: 'file', style: 'display:none', onchange(e) { const file = e.target.files[0]; if (!file) return; if (file.size > 1024 * 1024) { toast('Files must be 1 MB or smaller.'); e.target.value = ''; return; } const rd = new FileReader(); rd.onload = async () => { try { await api('addFile', { mission: m.id, name: file.name, type: file.type, data: rd.result }); toast('File added'); refresh(); } catch (err) { toast('Could not add that file.'); } }; rd.readAsDataURL(file); } })) : null;
+  if (!rows.length && !add) return null;
+  return h('div', { style: 'margin-top:16px' }, h('h4', null, 'Files'), ...rows, add);
+}
 const toLocalInput = (ms) => { const d = new Date(ms), p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); };
 function countdown(ts) { const d = ts - Date.now(); if (d <= 0) return 'Started'; const h = Math.floor(d / 3600000), min = Math.floor((d % 3600000) / 60000), day = Math.floor(h / 24); if (day >= 1) return `in ${day}d ${h % 24}h`; if (h >= 1) return `in ${h}h ${min}m`; return `in ${min}m`; }
 function missionForm(m) {
@@ -803,7 +811,7 @@ function missions() {
           h('div.right', null, stamp(m.label), lvl(m.clearance))),
         open && h('div.inside', null,
           h('div', null, h('h4', null, 'What you need to know'), h('p.pre', null, m.details), more(m), m.debrief && debriefView(m), me.role !== 'executive' && !m.own && answer(m), m.roster && roster(m),
-            m.going && h('div.roster', null, h('h4', null, 'Taking part'), h('p', null, m.going.join(', ') || 'Nobody yet')), questions(m, 'mission'),
+            m.going && h('div.roster', null, h('h4', null, 'Taking part'), h('p', null, m.going.join(', ') || 'Nobody yet')), filesView(m), questions(m, 'mission'),
             can && m.editable && h('div.row', { style: 'margin-top:22px' }, h('button.btn.sm', { type: 'button', onclick() { missionForm(m); } }, 'Edit mission'), me.powers.debrief && h('button.btn.sm' + (live(m) ? '.go' : ''), { type: 'button', onclick() { debriefForm(m); } }, m.debrief ? 'Edit debrief' : live(m) ? 'Complete and debrief' : 'Write debrief'), sure('Delete', 'Tap again to delete', (b) => run(b, 'deleteMission', { id: m.id }, 'Mission deleted')))),
           h('dl', null, [['Mission level', `${m.level}, ${m.level >= 3 ? 'required' : 'optional'}`], m.level >= 3 && ['Must take part', [m.reqLevels.length && `Clearance ${m.reqLevels.join(', ')}`, m.reqOperators?.length && data.operatorNames.filter((o) => m.reqOperators.includes(o.id)).map((o) => o.name).join(', ')].filter(Boolean).join(', ') || 'Chosen operators'], m.level >= 3 && ['Demotion if missed', plural(m.demote, 'level')], m.when && ['When', m.when], m.place && ['Where', m.place], m.starts && ['Starts', new Date(m.starts).toLocaleString() + ' (' + countdown(m.starts) + ')'], m.seats?.cap && ['Places', `${m.seats.taken} of ${m.seats.cap} taken`],
             ['Posted by', m.realBy && m.realBy !== m.by ? `${m.realBy} (undisclosed)` : m.by], ['Last updated', when(m.updated)]].filter(Boolean).map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b))))));
