@@ -2,7 +2,7 @@
 // the browser only ever receives what the signed-in person is cleared to see.
 import { DurableObject } from 'cloudflare:workers';
 
-const VERSION = '1.3.3';
+const VERSION = '1.4.0';
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SESSION_MS = { personnel: 24 * HOUR, operator: 12 * HOUR, executive: 4 * HOUR };
 const FAIL_WINDOW = 15 * MIN, FAILS_PER_IP = 3, FAILS_GLOBAL = 60, LOCK_MAX = 6 * HOUR, LOCK_RESET = 6 * HOUR;
@@ -461,6 +461,7 @@ export class Core extends DurableObject {
           this.put(role, id, data);
           this.endSessions(role, id);
           record('locked: another device');
+          this.pushExec(`${name}'s code was locked after it was used on another device.`);
           this.ping();
           throw new Refused(403, 'This code belongs to another device, so it is now locked. An executive has to unlock it.');
         }
@@ -470,6 +471,7 @@ export class Core extends DurableObject {
             data.devices = [...data.devices.slice(-4), entry];
             this.put(role, id, data);
             record('waiting for approval');
+            this.pushExec(`${name} needs a new device approved.`);
           }
           throw new Refused(403, 'This device needs to be approved before it can open SC Intelligence.', { pending: true });
         }
@@ -575,6 +577,7 @@ export class Core extends DurableObject {
       else if (m.editable && this.may(me, 'answer')) Object.assign(out, this.askData(me, post)); }
     if (me.role !== 'executive') Object.assign(out, { must: this.mustJoin(m, me.role, me.uid, me.user.clearance), joined: mine?.state || null });
     const going = Object.entries(joins).filter(([key]) => this.person(...key.split(':')));
+    out.seats = { cap: m.cap || 0, taken: going.filter(([, j]) => j.state === 'joined' || j.state === 'requested').length };
     if (m.editable) {
       // The publisher gets who they are and what they wrote; where they signed from is for executives.
       out.reqOperators = reqOperators;
@@ -692,6 +695,32 @@ export class Core extends DurableObject {
     const payload = { title: kind === 'mission' ? 'New mission' : 'New announcement', body: String(title).slice(0, 120), url: './' };
     this.ctx.waitUntil(Promise.all(subs.map((s) => this.pushOne(s, payload))));
   }
+  pushExec(body) {
+    if (!this.env.VAPID_PRIVATE_KEY) return;
+    const subs = this.sql.exec('SELECT data FROM push').toArray().map((r) => JSON.parse(r.data)).filter((s) => s.role === 'executive');
+    if (subs.length) this.ctx.waitUntil(Promise.all(subs.map((s) => this.pushOne(s, { title: 'SC Intelligence', body: String(body).slice(0, 140), url: './' }))));
+  }
+  pushMission(m, title, body) {
+    if (!this.env.VAPID_PRIVATE_KEY) return;
+    const subs = this.sql.exec('SELECT data FROM push').toArray().map((r) => JSON.parse(r.data)).filter((s) => (s.role === 'personnel' && Array.isArray(m.reqLevels) && m.reqLevels.includes(s.clearance)) || (s.role === 'operator' && Array.isArray(m.reqOperators) && m.reqOperators.includes(s.uid)));
+    if (subs.length) this.ctx.waitUntil(Promise.all(subs.map((s) => this.pushOne(s, { title, body: String(body).slice(0, 140), url: './' }))));
+  }
+  scheduleReminders() {
+    try {
+      const now = Date.now(); let soonest = null;
+      for (const m of this.list('mission')) { if (!m.starts || m.remindedAt || m.status === 'done') continue; const at = m.starts - HOUR; if (at > now && (soonest === null || at < soonest)) soonest = at; }
+      if (soonest) this.ctx.storage.setAlarm(soonest); else this.ctx.storage.deleteAlarm();
+    } catch { /* alarms are best effort */ }
+  }
+  async alarm() {
+    const now = Date.now();
+    for (const m of this.list('mission')) {
+      if (!m.starts || m.remindedAt || m.starts <= now || m.status === 'done') continue;
+      if (now >= m.starts - HOUR) { this.pushMission(m, 'Mission starting soon', `${m.title} starts within the hour.`); this.put('mission', m.id, { ...m, remindedAt: now }); }
+    }
+    this.scheduleReminders();
+    this.ping();
+  }
   do_deleteEvent(me, b) { this.sql.exec('DELETE FROM events WHERE id=?', Number(b.id)); this.ping(EXEC); }
   do_events(me, b) {
     // Operators can only review personnel sign-ins. Everything else is for executives.
@@ -726,6 +755,7 @@ export class Core extends DurableObject {
     const joins = this.get('join', String(b.id)) || {};
     if (joins[key] && joins[key].state !== 'declined') throw new Refused(409, 'You already answered this mission.');
     if (joins[key] && !must) throw new Refused(403, 'Your request was declined.');
+    if (!must && m.cap && Object.values(joins).filter((j) => j.state === 'joined' || j.state === 'requested').length >= m.cap) throw new Refused(409, 'This mission is full.');
     joins[key] = { state: must ? 'joined' : 'requested', note: str(b.note, 500), at: Date.now(), ip: meta.ip, place: [meta.city, meta.country].filter(Boolean).join(', '), device: meta.device };
     this.put('join', String(b.id), joins);
     this.act(me, meta, must ? 'join_required' : 'join_request', must ? 'Joined a required mission' : 'Asked to join a mission', m.title + (joins[key].note ? `. Note: ${joins[key].note}` : ''));
@@ -838,6 +868,7 @@ export class Core extends DurableObject {
     if (this.sql.exec('SELECT COUNT(*) n FROM msgs WHERE thread=? AND mine=1 AND at>?', thread, Date.now() - MIN).one().n >= 10) throw new Refused(429, 'You are sending messages too quickly. Wait a minute.');
     this.sql.exec('INSERT INTO msgs(thread,mine,body,at,seen) VALUES(?,1,?,?,0)', thread, body, Date.now());
     this.act(me, meta, 'message', 'Wrote to executives', body);
+    this.pushExec(`New message from ${me.name}.`);
     this.ping();
   }
   do_seenMessages(me, b) {
@@ -865,6 +896,7 @@ export class Core extends DurableObject {
     this.put(kind, id, { ...old, ...fields, notes: str(b.notes, 3000), contact: str(b.contact, 300), clearance: level(b.clearance), label: LABELS.includes(b.label) ? b.label : LABELS[0], disclose, at: old?.at || now, updated: now, by: old?.by || me.name, byId: old?.byId || me.uid });
     this.act(me, meta, [`${kind}_${old ? 'edit' : 'new'}`, ...(!old && !disclose && me.role === 'operator' ? ['undisclosed'] : [])], `${label} ${old ? 'edited' : 'published'}`, `${fields.title} (${fields.level ? `mission level ${fields.level}, ` : ''}clearance ${b.clearance}${disclose ? '' : ', undisclosed'})`);
     if (!old) this.pushNew(kind, fields.title, level(b.clearance));
+    if (kind === 'mission') this.scheduleReminders();
     this.ping();
     return { id };
   }
@@ -886,6 +918,7 @@ export class Core extends DurableObject {
       level: danger, reqLevels, reqOperators, demote: must ? Math.min(4, Math.max(1, Math.round(Number(b.demote)) || 1)) : 0,
       title: str(b.title, 120, 'The mission name'), details: str(b.details, 8000, 'What they need to know'),
       status: STATUSES.includes(b.status) ? b.status : 'planned', place: str(b.place, 120), when: str(b.when, 120),
+      cap: Math.max(0, Math.min(999, Math.round(Number(b.cap)) || 0)), starts: Number(b.starts) > 0 ? Number(b.starts) : 0,
     });
   }
   do_deleteMission(me, b, meta) { this.deletePost(me, meta, 'mission', 'Mission', b.id); }

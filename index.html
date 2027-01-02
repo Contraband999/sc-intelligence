@@ -268,7 +268,7 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 <dialog id="pop" aria-labelledby="popT"></dialog>
 <script>
 'use strict';
-const VERSION = '1.3.3';
+const VERSION = '1.4.0';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
 const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
@@ -722,6 +722,8 @@ const post = (f) => ({ notes: f.get('notes'), contact: f.get('contact'), clearan
 
 /* ── missions ── */
 const MISSION_HINT = (n) => (n < 3 ? 'Level 1 and 2 missions are optional. People ask to join and you accept or decline.' : 'Level 3, 4 and 5 missions are required. Choose who must take part below.');
+const toLocalInput = (ms) => { const d = new Date(ms), p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+function countdown(ts) { const d = ts - Date.now(); if (d <= 0) return 'Started'; const h = Math.floor(d / 3600000), min = Math.floor((d % 3600000) / 60000), day = Math.floor(h / 24); if (day >= 1) return `in ${day}d ${h % 24}h`; if (h >= 1) return `in ${h}h ${min}m`; return `in ${min}m`; }
 function missionForm(m) {
   const hint = h('p.hint', { style: 'margin-top:6px' }), lvls = [1, 2, 3, 4, 5].filter((n) => n <= data.me.powers.missionMax);
   const need = h('fieldset.panel', null, h('legend', { style: 'padding:0 6px' }, 'Who must take part'),
@@ -741,11 +743,12 @@ function missionForm(m) {
     field('What the mission is', 'What they need to know.', h('textarea', { name: 'details', rows: 7, maxlength: 8000, required: true, value: m?.details || '' })),
     see, danger, need,
     h('div.pair', null, field('When', null, h('input', { name: 'when', maxlength: 120, placeholder: 'Saturday 21:00', value: m?.when || '' })), field('Where', null, h('input', { name: 'place', maxlength: 120, value: m?.place || '' }))),
+    h('div.pair', null, field('Starts (optional)', 'Shows a countdown; required people get a phone reminder an hour before.', h('input', { name: 'starts', type: 'datetime-local', value: m?.starts ? toLocalInput(m.starts) : '' })), field('Places (optional)', '0 means no limit. Each person who applies takes a place.', h('input', { name: 'cap', type: 'number', min: 0, max: 999, value: m?.cap || '' }))),
     extras(m),
     choose('Status', 'status', Object.entries(STATUS), m?.status || 'planned', null, '.words'),
     labelPick(m?.label), (!m || m.own) && namePick(m?.disclose),
   ], async (f) => {
-    await api('saveMission', { id: m?.id, title: f.get('title'), details: f.get('details'), status: f.get('status'), when: f.get('when'), place: f.get('place'), level: Number(f.get('level')), reqLevels: f.getAll('reqLevel').map(Number), reqOperators: f.getAll('reqOperator'), demote: Number(f.get('demote')), ...post(f) });
+    await api('saveMission', { id: m?.id, title: f.get('title'), details: f.get('details'), status: f.get('status'), when: f.get('when'), place: f.get('place'), level: Number(f.get('level')), reqLevels: f.getAll('reqLevel').map(Number), reqOperators: f.getAll('reqOperator'), demote: Number(f.get('demote')), starts: f.get('starts') ? new Date(f.get('starts')).getTime() : 0, cap: Number(f.get('cap')) || 0, ...post(f) });
     return m ? 'Mission saved' : 'Mission published';
   }, m ? 'Save mission' : 'Publish mission');
 }
@@ -771,7 +774,8 @@ function answer(m) {
   if (m.must) return h('div.call', null, h('div', null, h('b', null, 'You are required to take part. '), `Missing it can cost you ${plural(m.demote, 'level')}.`), send('Join mission', 'You joined the mission'));
   if (m.joined === 'requested') return h('div.call.soft', null, h('b', null, 'Request sent. Waiting for an answer.'), h('div', null, sure('Withdraw request', 'Tap again to withdraw', (b) => run(b, 'leaveMission', { id: m.id }, 'Request withdrawn'))));
   if (m.joined === 'declined') return h('div.call.soft', null, 'Your request to join was declined.');
-  return data.me.can.join ? h('div.call.soft', null, h('b', null, 'This mission is optional.'), send('Ask to join', 'Request sent')) : null;
+  if (m.seats?.cap && m.seats.taken >= m.seats.cap) return h('div.call.soft', null, h('b', null, 'This mission is full.'), 'All places are taken.');
+  return data.me.can.join ? h('div.call.soft', null, h('b', null, 'This mission is optional.'), m.seats?.cap ? h('p.hint', null, `${m.seats.cap - m.seats.taken} of ${m.seats.cap} places left.`) : null, send('Ask to join', 'Request sent')) : null;
 }
 function roster(m) {
   const x = data.me.role === 'executive', order = { requested: 0, joined: 1, declined: 2 }, word = { requested: ['Wants to join', '.amber'], joined: ['Taking part', '.green'], declined: ['Declined', '.red'] };
@@ -794,14 +798,14 @@ function missions() {
       const open = opened.has(m.id), asks = m.roster?.filter((r) => r.state === 'requested').length;
       return h('article.file', null,
         h('button', { type: 'button', 'aria-expanded': String(open), 'data-k': 'm-' + m.id, onclick() { open ? opened.delete(m.id) : opened.add(m.id); render(); } }, danger(m.level),
-          h('div', null, h('h3', null, m.title), h('div.facts', null, h('span.state' + (m.status === 'active' ? '.green' : ''), null, STATUS[m.status]), m.when && h('span', null, m.when),
+          h('div', null, h('h3', null, m.title), h('div.facts', null, h('span.state' + (m.status === 'active' ? '.green' : ''), null, STATUS[m.status]), m.when && h('span', null, m.when), m.starts && live(m) && h('span', null, countdown(m.starts)), m.seats?.cap && h('span', null, `${m.seats.taken}/${m.seats.cap} places`),
             live(m) && m.must && m.joined !== 'joined' && h('span.new', null, 'You must take part'), m.joined === 'joined' && h('span.green.state', null, 'Taking part'), m.joined === 'requested' && h('span', null, 'Request sent'), asks ? h('span.new', null, `${plural(asks, 'request')} to answer`) : null)),
           h('div.right', null, stamp(m.label), lvl(m.clearance))),
         open && h('div.inside', null,
           h('div', null, h('h4', null, 'What you need to know'), h('p.pre', null, m.details), more(m), m.debrief && debriefView(m), me.role !== 'executive' && !m.own && answer(m), m.roster && roster(m),
             m.going && h('div.roster', null, h('h4', null, 'Taking part'), h('p', null, m.going.join(', ') || 'Nobody yet')), questions(m, 'mission'),
             can && m.editable && h('div.row', { style: 'margin-top:22px' }, h('button.btn.sm', { type: 'button', onclick() { missionForm(m); } }, 'Edit mission'), me.powers.debrief && h('button.btn.sm' + (live(m) ? '.go' : ''), { type: 'button', onclick() { debriefForm(m); } }, m.debrief ? 'Edit debrief' : live(m) ? 'Complete and debrief' : 'Write debrief'), sure('Delete', 'Tap again to delete', (b) => run(b, 'deleteMission', { id: m.id }, 'Mission deleted')))),
-          h('dl', null, [['Mission level', `${m.level}, ${m.level >= 3 ? 'required' : 'optional'}`], m.level >= 3 && ['Must take part', [m.reqLevels.length && `Clearance ${m.reqLevels.join(', ')}`, m.reqOperators?.length && data.operatorNames.filter((o) => m.reqOperators.includes(o.id)).map((o) => o.name).join(', ')].filter(Boolean).join(', ') || 'Chosen operators'], m.level >= 3 && ['Demotion if missed', plural(m.demote, 'level')], m.when && ['When', m.when], m.place && ['Where', m.place],
+          h('dl', null, [['Mission level', `${m.level}, ${m.level >= 3 ? 'required' : 'optional'}`], m.level >= 3 && ['Must take part', [m.reqLevels.length && `Clearance ${m.reqLevels.join(', ')}`, m.reqOperators?.length && data.operatorNames.filter((o) => m.reqOperators.includes(o.id)).map((o) => o.name).join(', ')].filter(Boolean).join(', ') || 'Chosen operators'], m.level >= 3 && ['Demotion if missed', plural(m.demote, 'level')], m.when && ['When', m.when], m.place && ['Where', m.place], m.starts && ['Starts', new Date(m.starts).toLocaleString() + ' (' + countdown(m.starts) + ')'], m.seats?.cap && ['Places', `${m.seats.taken} of ${m.seats.cap} taken`],
             ['Posted by', m.realBy && m.realBy !== m.by ? `${m.realBy} (undisclosed)` : m.by], ['Last updated', when(m.updated)]].filter(Boolean).map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b))))));
     })) : h('div.empty', null, filter === 'past' ? 'No finished missions yet.' : can ? 'No current missions. Publish one and it appears here for everyone cleared to see it.' : 'No current missions for you. New ones appear here by themselves.'),
   ];
