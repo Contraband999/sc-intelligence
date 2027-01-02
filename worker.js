@@ -2,7 +2,7 @@
 // the browser only ever receives what the signed-in person is cleared to see.
 import { DurableObject } from 'cloudflare:workers';
 
-const VERSION = '1.3.2';
+const VERSION = '1.3.3';
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SESSION_MS = { personnel: 24 * HOUR, operator: 12 * HOUR, executive: 4 * HOUR };
 const FAIL_WINDOW = 15 * MIN, FAILS_PER_IP = 3, FAILS_GLOBAL = 60, LOCK_MAX = 6 * HOUR, LOCK_RESET = 6 * HOUR;
@@ -493,6 +493,12 @@ export class Core extends DurableObject {
     return { role };
   }
   do_sync(me, b, meta) {
+    let preview = null;
+    if (me.role === 'executive' && b.viewAs && (b.viewAs.role === 'personnel' || b.viewAs.role === 'operator')) {
+      const n = Math.min(5, Math.max(1, Number(b.viewAs.level) || 1));
+      preview = { role: b.viewAs.role, level: n };
+      me = { role: preview.role, uid: 'preview', name: 'Preview', duress: false, user: { id: 'preview', name: 'Preview', clearance: n, level: n } };
+    }
     const top = me.role === 'personnel' ? me.user.clearance : this.power(me, 'reach');
     const exec = me.role === 'executive', seen = me.duress ? 1 : top;
     const can = (p) => exec || !!this.power(me, p);
@@ -518,6 +524,7 @@ export class Core extends DurableObject {
       out.popups = me.uid === 'executive' ? [] : this.list('popup').filter((p) => this.popupFor(p, me.role, me.user, me.uid) && !(this.get('reads', p.id) || {})[`${me.role}:${me.uid}`]).sort((a, b) => a.at - b.at).map((p) => ({ id: p.id, title: p.title, body: p.body, emergency: p.emergency, at: p.at }));
       out.messages = this.thread(me.role + ':' + me.uid);
       out.unread = out.messages.filter((m) => !m.mine && !m.seen).length;
+      if (preview) out.preview = preview;
       return out;
     }
     const online = new Set(this.ctx.getWebSockets().map((w) => w.deserializeAttachment()?.sid));

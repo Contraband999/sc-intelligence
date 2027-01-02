@@ -268,7 +268,7 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 <dialog id="pop" aria-labelledby="popT"></dialog>
 <script>
 'use strict';
-const VERSION = '1.3.2';
+const VERSION = '1.3.3';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
 const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
@@ -462,7 +462,7 @@ const lvl = (n) => h('span.lvl', null, h('i', { 'aria-hidden': 'true' }, [1, 2, 
 const stamp = (l) => h('span.stamp.l' + LABELS.indexOf(l), null, l);
 
 /* ── server ── */
-let session = null, data = null, tab = '', socket = null, retry = 0, loading = false, again = false, justEntered = false, pushOn = false;
+let session = null, data = null, tab = '', socket = null, retry = 0, loading = false, again = false, justEntered = false, pushOn = false, viewAs = null;
 const VAPID_PUBLIC = 'BAIUGIMW0DtxX6YWuexqGRt9YQZhReXWPw318GThrdi8uf5eZsBx2zEQqhK709JlDTRbFuRMXF1O-LvaoT-25IA';
 const b64ToU8 = (s) => { s = s.replace(/-/g, '+').replace(/_/g, '/'); const pad = s.length % 4 ? 4 - (s.length % 4) : 0; const raw = atob(s + '='.repeat(pad)); const u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); return u; };
 const pushReady = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -491,7 +491,7 @@ async function refresh() {
   if (loading) { again = true; return; }
   loading = true;
   try {
-    const token = session.token, next = await api('sync', { active: Date.now() - lastTouch < 60000 });
+    const token = session.token, next = await api('sync', { active: Date.now() - lastTouch < 60000, viewAs });
     if (session?.token === token) { data = next; $('#offline').hidden = true; render(); showPopup(); }
   } catch (e) {
     if (e.offline) $('#offline').hidden = false;
@@ -681,7 +681,7 @@ function render() {
   const navBtn = $('#nav [aria-current]');
   if (navBtn && innerWidth <= 860) { const n = $('#nav'); if (navBtn.offsetLeft < n.scrollLeft || navBtn.offsetLeft + navBtn.offsetWidth > n.scrollLeft + n.clientWidth) n.scrollLeft = navBtn.offsetLeft - 16; }
   const flow = $('.flow'), atEnd = !flow || flow.scrollHeight - flow.scrollTop - flow.clientHeight < 60, flowY = flow?.scrollTop;
-  const view = [data.lockdown && me.role === 'executive' ? h('div', { style: 'margin-bottom:24px' }, statusNotice({ lockdown: data.lockdown })) : null, cur ? cur[2]() : h('div.empty', null, 'Nothing is open to your clearance level right now.')].flat(9).filter(Boolean);
+  const view = [data.preview ? h('div.notice.hot.row', { style: 'margin-bottom:20px;align-items:center;gap:10px' }, h('b', null, 'Previewing the ' + data.preview.role + ' menu at level ' + data.preview.level + '.'), h('button.btn.sm', { type: 'button', style: 'margin-left:auto', onclick() { viewAs = null; tab = ''; refresh(); scrollTo(0, 0); } }, 'Exit preview')) : null, data.lockdown && me.role === 'executive' ? h('div', { style: 'margin-bottom:24px' }, statusNotice({ lockdown: data.lockdown })) : null, cur ? cur[2]() : h('div.empty', null, 'Nothing is open to your clearance level right now.')].flat(9).filter(Boolean);
   $('#view').replaceChildren(...view);
   if (justEntered) { justEntered = false; scrollTo(0, 0); }
   if ($('.flow')) $('.flow').scrollTop = atEnd ? 1e6 : flowY;
@@ -1128,6 +1128,12 @@ function overview() {
     h('button.btn', { type: 'button', onclick() { popupForm(true); } }, 'Emergency broadcast'), h('button.btn.go', { type: 'button', onclick: go('system') }, data.lockdown ? 'End lockdown' : 'Lock down')),
   h('div.tiles', null, tile(online.length, 'online now', 'overview'), tile(open, open === 1 ? 'current mission' : 'current missions', 'missions'), tile(data.personnel.length, 'personnel', 'personnel'), tile(data.operators.length, data.operators.length === 1 ? 'operator' : 'operators', 'operators')),
   h('div.row', { style: 'margin:16px 0 30px' }, act('New mission', 'missions', () => missionForm()), act('New announcement', 'announcements', () => announcementForm()), act('Add personnel', 'personnel', () => accountForm('personnel')), act('Add operator', 'operators', () => accountForm('operator'))),
+  h('section', { style: 'margin-bottom:30px' }, h('h2', null, 'View as'),
+    h('p.dim', { style: 'margin:-6px 0 12px;max-width:64ch' }, 'See any level\u2019s menu exactly as they would, to check your permission settings. You stay signed in as executive.'),
+    h('form.row', { style: 'gap:10px;flex-wrap:wrap', onsubmit(ev) { ev.preventDefault(); viewAs = { role: ev.target.vr.value, level: Number(ev.target.vl.value) }; refresh(); scrollTo(0, 0); } },
+      h('select', { name: 'vr', 'aria-label': 'Role to view' }, h('option', { value: 'personnel' }, 'Personnel'), h('option', { value: 'operator' }, 'Operator')),
+      h('select', { name: 'vl', 'aria-label': 'Level to view' }, [1, 2, 3, 4, 5].map((n) => h('option', { value: String(n) }, 'Level ' + n))),
+      h('button.btn.go', { type: 'submit' }, 'Preview'))),
   todo.length ? h('section', { style: 'margin-bottom:30px' }, h('h2', null, 'Needs you'), h('div.stack', { style: 'gap:8px' }, todo.map(([t, to, hot]) => h('div.notice.row' + (hot ? '.hot' : ''), { style: 'padding-block:8px' }, h('b.grow', null, t), h('button.btn.sm', { type: 'button', onclick: go(to) }, 'Open'))))) : null,
   h('div.cols.home', null,
     h('section', null, h('h2', null, 'Who is signed in'), h('div.list', null, data.sessions.map((s) => h('div.item.row', null,
