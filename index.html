@@ -141,7 +141,7 @@ legend{font-weight:650;font-size:14px;padding:0;margin-bottom:6px}
 .file h3{font-size:18px;overflow-wrap:anywhere}
 .file .right{display:flex;gap:14px;align-items:center}
 .file .inside{border-top:1px solid var(--line);padding:22px 19px;background:var(--deep);display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:28px;position:relative;overflow:hidden}
-.file .inside>*{position:relative;z-index:1}
+.file .inside>*:not(.wmark){position:relative;z-index:1}
 .wmark{position:absolute;inset:0;z-index:0;pointer-events:none;user-select:none;overflow:hidden;display:flex;flex-wrap:wrap;gap:34px 46px;align-content:center;justify-content:center;transform:rotate(-24deg) scale(1.4);opacity:.055;font-weight:800;font-size:19px;letter-spacing:3px;text-transform:uppercase;color:var(--text)}
 .mchat .chat{grid-template-columns:minmax(0,1fr)}
 body.away .file .inside,body.away .mchat,body.away .call,body.away .pre{filter:blur(16px);transition:filter .08s}
@@ -279,7 +279,7 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 <dialog id="pop" aria-labelledby="popT"></dialog>
 <script>
 'use strict';
-const VERSION = '1.4.8';
+const VERSION = '1.4.9';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
 const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
