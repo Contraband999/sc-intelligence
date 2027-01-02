@@ -2,10 +2,16 @@
 // the browser only ever receives what the signed-in person is cleared to see.
 import { DurableObject } from 'cloudflare:workers';
 
-const VERSION = '1.2.9';
+const VERSION = '1.3.0';
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SESSION_MS = { personnel: 24 * HOUR, operator: 12 * HOUR, executive: 4 * HOUR };
 const FAIL_WINDOW = 15 * MIN, FAILS_PER_IP = 3, FAILS_GLOBAL = 60, LOCK_MAX = 6 * HOUR, LOCK_RESET = 6 * HOUR;
+// Web Push (VAPID). The public key is safe to ship; the matching private key is the VAPID_PRIVATE_KEY secret.
+const VAPID_PUBLIC = 'BAIUGIMW0DtxX6YWuexqGRt9YQZhReXWPw318GThrdi8uf5eZsBx2zEQqhK709JlDTRbFuRMXF1O-LvaoT-25IA';
+const VAPID_XY = { x: 'AhQYgxbQO3Ffpha57GoZG31hBmFF5dY_DfXwZOGt2Lw', y: 'uf5eZsBx2zEQqhK709JlDTRbFuRMXF1O-LvaoT-25IA' };
+const b64uToU8 = (s) => { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); const pad = s.length % 4 ? 4 - (s.length % 4) : 0; const bin = atob(s + '='.repeat(pad)); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+const u8ToB64u = (buf) => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const u8concat = (...a) => { let n = 0; for (const x of a) n += x.length; const o = new Uint8Array(n); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
 const LOG_KEEP = 90 * DAY, LOG_MAX = 5000, EMAILS_PER_DAY = 100;
 const STATUSES = ['planned', 'active', 'completed', 'cancelled'];
 // Names only. Access is decided by the clearance level, never by this label.
@@ -164,7 +170,7 @@ const MEMBERS = ['personnel', 'operator'];
 const RULES = {
   sync: [ALL], signOut: [ALL], switchView: [ALL], seenMessages: [ALL], sendMessage: [['personnel', 'operator'], null, 'message'],
   joinMission: [['personnel', 'operator'], null, 'missions'], leaveMission: [['personnel', 'operator'], null, 'missions'],
-  sendChat: [ALL, null, 'chatWrite'], deleteChat: [ALL, null, 'chatDelete'], clearChat: [ALL, null, 'chatDelete'],
+  sendChat: [ALL, null, 'chatWrite'], deleteChat: [ALL, null, 'chatDelete'], clearChat: [ALL, null, 'chatDelete'], subscribe: [ALL], unsubscribe: [ALL],
   ackAnnouncement: [['personnel'], null, 'announcements'], askPublisher: [['personnel'], null, 'ask'], answerAsk: [STAFF, 'answer'], seenAsks: [ALL],
   saveMission: [STAFF, 'missions'], deleteMission: [STAFF, 'missions'], decideJoin: [STAFF, 'decide'], saveDebrief: [STAFF, 'debrief'],
   saveAnnouncement: [STAFF, 'announcements'], deleteAnnouncement: [STAFF, 'announcements'],
@@ -189,6 +195,7 @@ export class Core extends DurableObject {
       CREATE INDEX IF NOT EXISTS events_kind ON events(kind,id);
       CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, sid TEXT, role TEXT, uid TEXT, exp INTEGER, data TEXT);
       CREATE TABLE IF NOT EXISTS fails(ip TEXT, at INTEGER);
+      CREATE TABLE IF NOT EXISTS push(endpoint TEXT PRIMARY KEY, data TEXT);
       CREATE TABLE IF NOT EXISTS msgs(id INTEGER PRIMARY KEY AUTOINCREMENT, thread TEXT, mine INTEGER, body TEXT, at INTEGER, seen INTEGER);
       CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT, uid TEXT, name TEXT, body TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS asks(id INTEGER PRIMARY KEY AUTOINCREMENT, post TEXT, uid TEXT, mine INTEGER, exec INTEGER, body TEXT, at INTEGER, seen INTEGER);
@@ -629,6 +636,55 @@ export class Core extends DurableObject {
     this.act(me, meta, null, 'Changed geofenced countries', list.join(', ') || 'none');
     this.ping(EXEC);
   }
+  // ── Web Push notifications ──
+  do_subscribe(me, b) {
+    const s = b.sub || b;
+    if (!s || !s.endpoint || !s.keys || !s.keys.p256dh || !s.keys.auth) throw new Refused(400, 'That subscription is not valid.');
+    const data = { endpoint: String(s.endpoint).slice(0, 1200), p256dh: s.keys.p256dh, auth: s.keys.auth, role: me.role, uid: me.uid, clearance: me.role === 'personnel' ? (me.user?.clearance || 1) : 5 };
+    this.sql.exec('INSERT OR REPLACE INTO push(endpoint,data) VALUES(?,?)', data.endpoint, JSON.stringify(data));
+    return { ok: true };
+  }
+  do_unsubscribe(me, b) { if (b.endpoint) this.sql.exec('DELETE FROM push WHERE endpoint=?', String(b.endpoint)); return { ok: true }; }
+  async hkdf(salt, ikm, info, len) {
+    const key = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, key, len * 8));
+  }
+  async vapidAuth(endpoint) {
+    const d = this.env.VAPID_PRIVATE_KEY; if (!d) return null;
+    const key = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', d, x: VAPID_XY.x, y: VAPID_XY.y, ext: true }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+    const te = new TextEncoder(), enc = (o) => u8ToB64u(te.encode(JSON.stringify(o)));
+    const jwt = enc({ typ: 'JWT', alg: 'ES256' }) + '.' + enc({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: this.env.VAPID_SUBJECT || 'mailto:sc-intelligence@example.com' });
+    const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, te.encode(jwt));
+    return { jwt: jwt + '.' + u8ToB64u(sig), key: VAPID_PUBLIC };
+  }
+  async encryptPush(sub, text) {
+    const te = new TextEncoder(), uaPub = b64uToU8(sub.p256dh), auth = b64uToU8(sub.auth), salt = crypto.getRandomValues(new Uint8Array(16));
+    const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const asPub = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey));
+    const uaKey = await crypto.subtle.importKey('raw', uaPub, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    const ecdh = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, eph.privateKey, 256));
+    const ikm = await this.hkdf(auth, ecdh, u8concat(te.encode('WebPush: info\0'), uaPub, asPub), 32);
+    const cek = await this.hkdf(salt, ikm, te.encode('Content-Encoding: aes128gcm\0'), 16);
+    const nonce = await this.hkdf(salt, ikm, te.encode('Content-Encoding: nonce\0'), 12);
+    const aes = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, aes, u8concat(te.encode(text), new Uint8Array([2]))));
+    return u8concat(salt, new Uint8Array([0, 0, 16, 0]), new Uint8Array([65]), asPub, ct);
+  }
+  async pushOne(sub, payload) {
+    try {
+      const auth = await this.vapidAuth(sub.endpoint); if (!auth) return;
+      const body = await this.encryptPush(sub, JSON.stringify(payload));
+      const r = await fetch(sub.endpoint, { method: 'POST', headers: { TTL: '86400', 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', Authorization: `vapid t=${auth.jwt}, k=${auth.key}` }, body });
+      if (r.status === 404 || r.status === 410) this.sql.exec('DELETE FROM push WHERE endpoint=?', sub.endpoint);
+    } catch { /* best effort, never block publishing */ }
+  }
+  pushNew(kind, title, clearance) {
+    if (!this.env.VAPID_PRIVATE_KEY) return;
+    const subs = this.sql.exec('SELECT data FROM push').toArray().map((r) => JSON.parse(r.data)).filter((s) => s.role === 'personnel' && (s.clearance || 1) >= clearance);
+    if (!subs.length) return;
+    const payload = { title: kind === 'mission' ? 'New mission' : 'New announcement', body: String(title).slice(0, 120), url: './' };
+    this.ctx.waitUntil(Promise.all(subs.map((s) => this.pushOne(s, payload))));
+  }
   do_deleteEvent(me, b) { this.sql.exec('DELETE FROM events WHERE id=?', Number(b.id)); this.ping(EXEC); }
   do_events(me, b) {
     // Operators can only review personnel sign-ins. Everything else is for executives.
@@ -801,6 +857,7 @@ export class Core extends DurableObject {
     const disclose = old && old.byId !== me.uid ? old.disclose : b.disclose !== false;
     this.put(kind, id, { ...old, ...fields, notes: str(b.notes, 3000), contact: str(b.contact, 300), clearance: level(b.clearance), label: LABELS.includes(b.label) ? b.label : LABELS[0], disclose, at: old?.at || now, updated: now, by: old?.by || me.name, byId: old?.byId || me.uid });
     this.act(me, meta, [`${kind}_${old ? 'edit' : 'new'}`, ...(!old && !disclose && me.role === 'operator' ? ['undisclosed'] : [])], `${label} ${old ? 'edited' : 'published'}`, `${fields.title} (${fields.level ? `mission level ${fields.level}, ` : ''}clearance ${b.clearance}${disclose ? '' : ', undisclosed'})`);
+    if (!old) this.pushNew(kind, fields.title, level(b.clearance));
     this.ping();
     return { id };
   }
