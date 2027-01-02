@@ -2,7 +2,7 @@
 // the browser only ever receives what the signed-in person is cleared to see.
 import { DurableObject } from 'cloudflare:workers';
 
-const VERSION = '1.4.1';
+const VERSION = '1.4.2';
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SESSION_MS = { personnel: 24 * HOUR, operator: 12 * HOUR, executive: 4 * HOUR };
 const FAIL_WINDOW = 15 * MIN, FAILS_PER_IP = 3, FAILS_GLOBAL = 60, LOCK_MAX = 6 * HOUR, LOCK_RESET = 6 * HOUR;
@@ -20,7 +20,7 @@ const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
 // reach and missionMax are the highest clearance and mission level they can work with.
 const POWERS = {
   reach: [2, 3, 4, 5, 5], missionMax: [2, 3, 4, 5, 5], announcements: [1, 1, 1, 1, 1], missions: [1, 1, 1, 1, 1], editOthers: [0, 0, 0, 1, 1],
-  signins: [0, 0, 1, 1, 1], chatNames: [0, 0, 1, 1, 1], chatDelete: [0, 0, 1, 1, 1], personnel: [0, 0, 0, 1, 1], addCodes: [0, 0, 0, 0, 1], grant: [2, 3, 4, 5, 5], idle: [15, 15, 15, 15, 15],
+  signins: [0, 0, 1, 1, 1], chatNames: [0, 0, 1, 1, 1], chatDelete: [0, 0, 1, 1, 1], personnel: [0, 0, 0, 1, 1], addCodes: [0, 0, 0, 0, 1], grant: [2, 3, 4, 5, 5], records: [0, 0, 0, 0, 0], idle: [15, 15, 15, 15, 15],
   chatHide: [1, 1, 1, 1, 1], chatLevels: [0, 0, 1, 1, 1], chatHistory: [1, 1, 1, 1, 1],
   undisclosed: [1, 1, 1, 1, 1], pin: [0, 1, 1, 1, 1], receipts: [1, 1, 1, 1, 1], answer: [1, 1, 1, 1, 1], decide: [1, 1, 1, 1, 1], debrief: [1, 1, 1, 1, 1], join: [1, 1, 1, 1, 1], participants: [0, 1, 1, 1, 1],
   chatRead: [1, 1, 1, 1, 1], chatWrite: [1, 1, 1, 1, 1], message: [1, 1, 1, 1, 1], setClearance: [0, 0, 0, 1, 1], disable: [0, 0, 0, 1, 1],
@@ -170,7 +170,7 @@ const MEMBERS = ['personnel', 'operator'];
 const RULES = {
   sync: [ALL], signOut: [ALL], switchView: [ALL], seenMessages: [ALL], sendMessage: [['personnel', 'operator'], null, 'message'],
   joinMission: [['personnel', 'operator'], null, 'missions'], leaveMission: [['personnel', 'operator'], null, 'missions'],
-  sendChat: [ALL, null, 'chatWrite'], deleteChat: [ALL, null, 'chatDelete'], clearChat: [ALL, null, 'chatDelete'], subscribe: [ALL], unsubscribe: [ALL], addFile: [STAFF], delFile: [STAFF], getFile: [ALL],
+  sendChat: [ALL, null, 'chatWrite'], deleteChat: [ALL, null, 'chatDelete'], clearChat: [ALL, null, 'chatDelete'], subscribe: [ALL], unsubscribe: [ALL], addFile: [STAFF], delFile: [STAFF], getFile: [ALL], record: [STAFF, 'records'],
   ackAnnouncement: [['personnel'], null, 'announcements'], askPublisher: [['personnel'], null, 'ask'], answerAsk: [STAFF, 'answer'], seenAsks: [ALL],
   saveMission: [STAFF, 'missions'], deleteMission: [STAFF, 'missions'], decideJoin: [STAFF, 'decide'], saveDebrief: [STAFF, 'debrief'],
   saveAnnouncement: [STAFF, 'announcements'], deleteAnnouncement: [STAFF, 'announcements'],
@@ -197,6 +197,7 @@ export class Core extends DurableObject {
       CREATE TABLE IF NOT EXISTS fails(ip TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS push(endpoint TEXT PRIMARY KEY, data TEXT);
       CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, mission TEXT, name TEXT, type TEXT, size INTEGER, data TEXT, at INTEGER);
+      CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY AUTOINCREMENT, who TEXT, at INTEGER, type TEXT, title TEXT, clearance INTEGER, mission TEXT);
       CREATE TABLE IF NOT EXISTS msgs(id INTEGER PRIMARY KEY AUTOINCREMENT, thread TEXT, mine INTEGER, body TEXT, at INTEGER, seen INTEGER);
       CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT, uid TEXT, name TEXT, body TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS asks(id INTEGER PRIMARY KEY AUTOINCREMENT, post TEXT, uid TEXT, mine INTEGER, exec INTEGER, body TEXT, at INTEGER, seen INTEGER);
@@ -760,6 +761,7 @@ export class Core extends DurableObject {
     if (!must && m.cap && Object.values(joins).filter((j) => j.state === 'joined' || j.state === 'requested').length >= m.cap) throw new Refused(409, 'This mission is full.');
     joins[key] = { state: must ? 'joined' : 'requested', note: str(b.note, 500), at: Date.now(), ip: meta.ip, place: [meta.city, meta.country].filter(Boolean).join(', '), device: meta.device };
     this.put('join', String(b.id), joins);
+    this.hist(key, must ? 'joined' : 'requested', m.title, m.clearance, m.id);
     this.act(me, meta, must ? 'join_required' : 'join_request', must ? 'Joined a required mission' : 'Asked to join a mission', m.title + (joins[key].note ? `. Note: ${joins[key].note}` : ''));
     this.ping();
   }
@@ -770,6 +772,7 @@ export class Core extends DurableObject {
     if (this.mustJoin(m, me.role, me.uid, me.user.clearance)) throw new Refused(403, 'This mission is required, so you cannot leave it.');
     delete joins[key];
     this.put('join', String(b.id), joins);
+    this.hist(key, 'left', m.title, m.clearance, m.id);
     this.act(me, meta, 'join_leave', 'Left a mission', m.title);
     this.ping();
   }
@@ -778,6 +781,7 @@ export class Core extends DurableObject {
     if (!j) throw new Refused(404, 'That request is no longer there.');
     j.state = b.accept ? 'joined' : 'declined';
     this.put('join', String(b.id), joins);
+    this.hist(String(b.key), b.accept ? 'accepted' : 'declined', m.title, m.clearance, m.id);
     this.act(me, meta, b.accept ? 'join_accept' : 'join_decline', b.accept ? 'Mission request accepted' : 'Mission request declined', `${this.person(...b.key.split(':'))?.name || 'Removed account'}, ${m.title}`);
     this.ping();
   }
@@ -785,6 +789,11 @@ export class Core extends DurableObject {
     const m = this.owned(me, 'mission', b.id), now = Date.now(), see = level(b.clearance), reach = this.power(me, 'reach');
     if (see > reach) throw new Refused(403, `Your operator level can only file up to clearance ${reach}.`);
     const outcome = ['Success', 'Partial success', 'Failed'].includes(b.outcome) ? b.outcome : 'Success';
+    if (m.status !== 'completed' && m.status !== 'cancelled') {
+      const done = this.get('join', String(b.id)) || {};
+      for (const [key, j] of Object.entries(done)) if (j.state === 'joined' && this.person(...key.split(':'))) this.hist(key, 'completed', m.title, m.clearance, m.id);
+      if (m.level >= REQUIRED_FROM) for (const [role, list] of [['personnel', this.list('personnel')], ['operator', this.list('operator')]]) for (const u of list) if (!u.disabled && (role === 'operator' || u.clearance >= m.clearance) && this.mustJoin(m, role, u.id, u.clearance) && done[`${role}:${u.id}`]?.state !== 'joined') this.hist(`${role}:${u.id}`, 'missed', m.title, m.clearance, m.id);
+    }
     this.put('mission', String(b.id), { ...m, status: m.status === 'cancelled' ? 'cancelled' : 'completed', updated: now, debrief: { outcome, body: str(b.body, 8000, 'The report'), clearance: see, at: now } });
     this.act(me, meta, m.debrief ? 'debrief_edit' : 'debrief_new', m.debrief ? 'Debrief edited' : 'Mission completed, debrief filed', `${m.title}: ${outcome} (clearance ${see})`);
     this.ping();
@@ -801,6 +810,7 @@ export class Core extends DurableObject {
     delete u.custom; // a demotion moves them to the normal level below
     this.put(role, uid, u);
     this.put('mission', String(b.id), { ...m, demoted: [...(m.demoted || []), key] });
+    this.hist(key, 'demoted', `${m.title} (level ${from} to ${u[f]})`, m.clearance, m.id);
     this.act(me, meta, ['demotion', 'level_change'], `${role === 'operator' ? 'Operator' : 'Personnel'} demoted`, `${u.name}, level ${from} to ${u[f]}, for missing ${m.title}`);
     this.ping();
   }
@@ -910,6 +920,16 @@ export class Core extends DurableObject {
     this.act(me, meta, `${kind}_delete`, `${label} deleted`, old.title);
     this.ping();
   }
+  hist(who, type, title, clearance, mission) {
+    this.sql.exec('INSERT INTO history(who,at,type,title,clearance,mission) VALUES(?,?,?,?,?,?)', who, Date.now(), type, String(title || '').slice(0, 140), Number(clearance) || 0, String(mission || ''));
+  }
+  do_record(me, b) {
+    const role = b.role === 'operator' ? 'operator' : 'personnel', u = this.person(role, String(b.id));
+    if (!u) throw new Refused(404, 'That person no longer exists.');
+    const reach = me.role === 'executive' ? 5 : this.power(me, 'reach');
+    const rows = this.sql.exec('SELECT at,type,title,clearance FROM history WHERE who=? ORDER BY at DESC', role + ':' + String(b.id)).toArray();
+    return { name: u.name, role, clearance: u.clearance, level: u.level, entries: rows.map((r) => (r.clearance > reach ? { at: r.at, type: r.type, clearance: r.clearance, redacted: true } : { at: r.at, type: r.type, title: r.title, clearance: r.clearance })) };
+  }
   do_addFile(me, b, meta) {
     this.owned(me, 'mission', b.mission);
     const name = str(b.name, 140, 'The file name'), raw = String(b.data || '').replace(/^data:[^,]*,/, ''), bytes = Math.floor(raw.length * 3 / 4);
@@ -990,6 +1010,7 @@ export class Core extends DurableObject {
     if (!next.bind && !next.locked?.duress) delete next.locked;
     this.put(role, id, next);
     if (old && (codeHash || next.disabled)) this.endSessions(role, id);
+    if (old && (role === 'personnel' ? old.clearance !== next.clearance : old.level !== next.level)) this.hist(role + ':' + id, 'clearance', 'Set to level ' + (role === 'personnel' ? next.clearance : next.level), role === 'personnel' ? next.clearance : next.level, '');
     const notes = [chosen && old?.custom !== custom ? `custom level ${chosen.name}` : '', role === 'personnel' && old?.clearance !== next.clearance ? `clearance level ${next.clearance}` : '', role === 'operator' && old?.level !== next.level ? `operator level ${next.level}` : '', role === 'operator' && (old?.extra || []).join() !== (next.extra || []).join() ? `extra permissions: ${next.extra.join(', ') || 'none'}` : '', old && codeHash ? 'new code' : '', duressHash ? 'duress code set' : b.noDuress && old?.duress ? 'duress code removed' : '', old && old.disabled !== next.disabled ? (next.disabled ? 'access disabled' : 'access restored') : '', old && old.bind !== next.bind ? `device check ${next.bind ? 'on' : 'off'}` : ''].filter(Boolean);
     const moved = old && (old.custom !== next.custom || old.clearance !== next.clearance || old.level !== next.level);
     this.act(me, meta, [`${role}_${old ? 'edit' : 'add'}`, moved && 'level_change', old && codeHash && 'code_change', old && !old.disabled && next.disabled && 'access_off', old?.disabled && !next.disabled && 'access_on'].filter(Boolean), `${role === 'operator' ? 'Operator' : 'Personnel'} ${old ? 'updated' : 'added'}`, name + (notes.length ? ` (${notes.join(', ')})` : ''));

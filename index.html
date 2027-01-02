@@ -268,7 +268,7 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 <dialog id="pop" aria-labelledby="popT"></dialog>
 <script>
 'use strict';
-const VERSION = '1.4.1';
+const VERSION = '1.4.2';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
 const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
@@ -315,6 +315,7 @@ const POWER_GROUPS = {
     grant: ['Highest clearance they can grant', 'The top clearance level this operator can give someone when adding or changing a personnel code. Needs Change clearance, and can be set lower than their own clearance reach.'],
     disable: ['Disable or restore access', 'Shut someone out without deleting them.'],
     signins: ['See personnel sign-ins', 'Time, IP address, approximate location and device of every attempt.'],
+    records: ['Open service records', 'See a person\'s full history of missions joined, completed, missed and clearance changes. Missions above this operator\'s own clearance reach show as "High-clearance mission" with no details.'],
   },
 };
 const PERM_GROUPS = {
@@ -973,9 +974,28 @@ function accounts(kind) {
         h('div.facts', null, h('span', null, u.lastSeen ? `Last signed in ${when(u.lastSeen)}` : 'Never signed in'), h('span', null, !u.bind ? 'Any device allowed' : dev ? `Bound to ${dev.name}` : 'No device yet'), op && u.extra?.length ? h('span', null, `Also allowed: ${u.extra.map((p) => POWERS[p][0].toLowerCase()).join(', ')}`) : null)),
       x && h('button.btn.sm.quiet', { type: 'button', onclick() { tab = 'bindings'; render(); scrollTo(0, 0); } }, 'Device'),
       x && sure('Remove', 'Tap again to remove', (b) => run(b, op ? 'deleteOperator' : 'deletePersonnel', { id: u.id }, `${u.name} removed`)),
+      (x || data.me.powers.records) && h('button.btn.sm.quiet', { type: 'button', onclick() { record(kind, u); } }, 'Record'),
       (x || u.clearance <= top) && h('button.btn.sm', { type: 'button', onclick() { accountForm(kind, u); } }, 'Edit')); }))
       : h('div.empty', null, op ? 'No operators yet. Add one, then give them the code.' : 'No personnel yet. Add someone, set their clearance, then give them the code.')),
   ];
+}
+
+async function record(kind, u) {
+  const d = $('#dlg');
+  d.replaceChildren(h('div', null, h('h2', null, 'Service record'), h('p.small.dim', null, 'Loading…')));
+  if (!d.open) d.showModal();
+  let r;
+  try { r = await api('record', { role: kind, id: u.id }); }
+  catch (e) { d.replaceChildren(h('div', null, h('h2', null, 'Service record'), h('p.err', null, e.message), h('div.row', { style: 'justify-content:flex-end;margin-top:12px' }, h('button.btn', { type: 'button', onclick() { d.close(); } }, 'Close')))); return; }
+  const LABEL = { joined: 'Joined', requested: 'Asked to join', accepted: 'Request accepted', declined: 'Request declined', left: 'Left', completed: 'Completed', missed: 'Missed (was required)', demoted: 'Demoted', clearance: 'Clearance changed' };
+  const rows = r.entries.length ? r.entries.map((e) => h('div.item', null,
+    h('div.row', null, h('span.title', null, LABEL[e.type] || e.type), e.redacted ? h('span.state', null, `Clearance ${e.clearance}`) : null),
+    h('div.facts', null, h('span', null, e.redacted ? 'High-clearance mission' : (e.title || '—')), h('span', null, when(e.at))))) : [h('div.empty', null, 'Nothing on record yet.')];
+  d.replaceChildren(h('div', null,
+    h('h2', null, `Service record — ${r.name}`),
+    h('p.small.dim', null, r.role === 'operator' ? `Operator level ${r.level}` : `Clearance ${r.clearance}`),
+    h('div.list', { style: 'max-height:60vh;overflow:auto' }, rows),
+    h('div.row', { style: 'justify-content:flex-end;margin-top:12px' }, h('button.btn', { type: 'button', onclick() { d.close(); } }, 'Close'))));
 }
 
 /* ── device bindings ── */
