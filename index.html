@@ -236,7 +236,7 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
   #side .who{padding:0 16px}.who .emblem{width:38px;height:38px}
   #nav{display:flex;overflow-x:auto;padding:0 12px 10px;scrollbar-width:none}
   #nav button{white-space:nowrap;padding:8px 13px}
-  #side .end{position:absolute;right:10px;top:12px;margin:0;padding:0;display:flex;gap:6px}
+  #side .end{position:absolute;right:10px;top:calc(12px + env(safe-area-inset-top));margin:0;padding:0;display:flex;gap:6px}
   #side .end .small{display:none}
   #view{padding:24px 16px 70px}
   .file>button{grid-template-columns:auto minmax(0,1fr);gap:8px 14px;padding:14px}
@@ -268,7 +268,7 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 <dialog id="pop" aria-labelledby="popT"></dialog>
 <script>
 'use strict';
-const VERSION = '1.3.1';
+const VERSION = '1.3.2';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
 const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
