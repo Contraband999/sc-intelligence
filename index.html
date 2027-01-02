@@ -147,6 +147,11 @@ legend{font-weight:650;font-size:14px;padding:0;margin-bottom:6px}
 body.away .file .inside,body.away .mchat,body.away .call,body.away .pre{filter:blur(16px);transition:filter .08s}
 .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.3px;background:rgba(120,160,255,.14);color:#9cc2ff;border:1px solid rgba(120,160,255,.32)}
 .badge.bad{background:rgba(255,95,95,.14);color:#ff9b9b;border-color:rgba(255,95,95,.36)}
+.chk{flex:0 0 auto;width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
+.chk.ok{background:rgba(70,200,120,.16);color:#6fe0a0}
+.chk.bad{background:rgba(255,95,95,.16);color:#ff9b9b}
+.chk.warn{background:rgba(255,190,70,.16);color:#ffce7a}
+.chk.info{background:rgba(150,170,210,.14);color:#aebfdc}
 .file .inside h4{font-size:14px;margin-bottom:6px}
 .file dl{display:grid;gap:12px;align-content:start;font-size:14px}
 .file dt{color:var(--dim);font-size:13px}
@@ -274,7 +279,7 @@ summary{cursor:pointer;font-weight:650;font-size:14px;padding:6px 0}
 <dialog id="pop" aria-labelledby="popT"></dialog>
 <script>
 'use strict';
-const VERSION = '1.4.7';
+const VERSION = '1.4.8';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || 'https://sc-intelligence.sharelink-1.workers.dev';
 const LABELS = ['Restricted', 'Confidential', 'Secret', 'Top secret'];
@@ -474,7 +479,7 @@ const lvl = (n) => h('span.lvl', null, h('i', { 'aria-hidden': 'true' }, [1, 2, 
 const stamp = (l) => h('span.stamp.l' + LABELS.indexOf(l), null, l);
 
 /* ── server ── */
-let session = null, data = null, tab = '', socket = null, retry = 0, loading = false, again = false, justEntered = false, pushOn = false, viewAs = null;
+let session = null, data = null, tab = '', socket = null, retry = 0, loading = false, again = false, justEntered = false, pushOn = false, checkState = null, viewAs = null;
 const VAPID_PUBLIC = 'BAIUGIMW0DtxX6YWuexqGRt9YQZhReXWPw318GThrdi8uf5eZsBx2zEQqhK709JlDTRbFuRMXF1O-LvaoT-25IA';
 const b64ToU8 = (s) => { s = s.replace(/-/g, '+').replace(/_/g, '/'); const pad = s.length % 4 ? 4 - (s.length % 4) : 0; const raw = atob(s + '='.repeat(pad)); const u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); return u; };
 const pushReady = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -608,6 +613,9 @@ function statusNotice(s) {
 function gate(message, info) {
   clearTimeout(waiting);
   const err = h('p.err', { role: 'alert' }, info?.vpn ? '' : message || ''), status = h('div', { role: 'status' }, info?.vpn ? h('div.notice.hot', null, h('b', null, 'VPN detected. '), message) : statusNotice(info)), doors = h('div.doors');
+  const notice = h('p.hint', { style: 'margin-top:4px' });
+  const setNotice = (list) => { const arr = (list || []).filter(Boolean); notice.textContent = arr.length ? arr[Math.floor(Math.random() * arr.length)] : ''; notice.hidden = !arr.length; };
+  setNotice(info?.notices);
   const showDoors = (s) => doors.replaceChildren(...[['Personnel menu', s && (s.lockdown || s.maintenance)], ['Operator menu', s && s.lockdown]].map(([n, shut]) => h('div' + (!s ? '' : shut ? '.shut' : '.free'), null, h('span', null, n), h('b', null, !s ? 'Checking' : shut ? 'Locked' : 'Open'))));
   showDoors(info && 'lockdown' in info ? info : null);
   const clock = h('time.wide'), zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local time', offset = new Intl.DateTimeFormat('en-GB', { timeZoneName: 'shortOffset' }).formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value || '';
@@ -657,11 +665,10 @@ function gate(message, info) {
     waiting = setTimeout(check, 10000);
   }
   $('#root').replaceChildren(h('div', { id: 'gate' }, h('div.art', null, art),
-    h('main', null, h('h1', null, 'SC Intelligence'), h('p.dim', { style: 'margin-top:8px' }, 'Version ' + VERSION), doors, status, form,
-      h('p.hint', { style: 'margin-top:4px' }, 'Every sign-in is recorded with its IP address, approximate location and device.'),
+    h('main', null, h('h1', null, 'SC Intelligence'), h('p.dim', { style: 'margin-top:8px' }, 'Version ' + VERSION), doors, status, form, notice,
       h('div.local', null, clock, h('span.dim', null, `${zone.replaceAll('_', ' ')} ${offset}`)), h('p.by', null, 'Made by Puro')) ));
   if (matchMedia('(pointer:fine)').matches) code.focus();
-  if (!info || info.vpn) api('status').then((s) => { if (status.isConnected) { if (!info) status.replaceChildren(statusNotice(s) || ''); showDoors(s); } }).catch((e) => { if (!err.textContent) err.textContent = e.message; });
+  if (!info || info.vpn) api('status').then((s) => { if (status.isConnected) { if (!info) status.replaceChildren(statusNotice(s) || ''); showDoors(s); setNotice(s.notices); } }).catch((e) => { if (!err.textContent) err.textContent = e.message; });
 }
 
 /* ── frame ── */
@@ -688,6 +695,7 @@ function tabs() {
     x && ['perms', 'What each level can do', permissions, 0, 'Control'],
     x && ['alerts', 'Email alerts', alerts, 0, 'Control'],
     x && ['system', 'Lockdown and security', system, 0, 'Control'],
+    x && ['check', 'System check', systemCheck, 0, 'Control'],
     x && ['execlog', 'Executive log', () => logView(logKind), 0, 'Control'],
   ].filter(Boolean);
 }
@@ -1316,6 +1324,42 @@ function restoreForm() {
     return 'Backup restored';
   }, 'Replace everything');
 }
+async function runCheck(btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Checking\u2026'; }
+  const r = { at: Date.now() };
+  try { r.health = await api('health'); } catch (e) { r.error = (e && e.message) || 'The server did not respond.'; }
+  r.live = socket?.readyState === 1;
+  r.sw = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+  r.notify = (typeof Notification !== 'undefined') ? Notification.permission : 'unsupported';
+  try { localStorage.setItem('sci.__t', '1'); localStorage.removeItem('sci.__t'); r.storage = true; } catch { r.storage = false; }
+  checkState = r;
+  render();
+}
+function chk(state, label, detail) {
+  const mark = { ok: '\u2713', bad: '\u2715', warn: '!', info: '\u00b7' }[state] || '\u00b7';
+  return h('div.item.row', { style: 'gap:12px;align-items:flex-start' },
+    h('span.chk.' + state, null, mark),
+    h('div.grow', null, h('b', null, label), detail && h('div.small.dim', { style: 'margin-top:2px' }, detail)));
+}
+function systemCheck() {
+  const s = checkState, hs = s && s.health;
+  return [head('System check', 'Test the app, the server, the database and the alerts in one tap.',
+    h('button.btn', { type: 'button', onclick(e) { refreshAll(e.currentTarget); } }, 'Sync now')),
+    h('div.row', { style: 'margin-bottom:18px' }, h('button.btn.go', { type: 'button', onclick(e) { runCheck(e.currentTarget); } }, s ? 'Run checks again' : 'Run checks')),
+    !s ? h('p.dim', null, 'Tap \u201CRun checks\u201D to test everything, or \u201CSync now\u201D to pull the latest data.')
+      : h('div.list', null,
+        chk(s.error ? 'bad' : 'ok', 'Server connection', s.error || 'Reached the server and it answered.'),
+        chk(hs?.db ? 'ok' : 'bad', 'Database', hs?.counts ? `${hs.counts.personnel} personnel, ${hs.counts.operators} operators, ${hs.counts.missions} missions, ${hs.counts.announcements} announcements.` : 'No response from the database.'),
+        chk(s.live ? 'ok' : 'warn', 'Live updates', s.live ? 'Connected \u2014 changes show the moment they happen.' : 'Not connected \u2014 the app refreshes about once a minute instead. Try Sync now.'),
+        chk(hs ? (hs.version === VERSION ? 'ok' : 'warn') : 'info', 'App version', hs ? (hs.version === VERSION ? `Up to date (${VERSION}).` : `The server is on ${hs.version}, this app is on ${VERSION}. Reload to update.`) : `This app is on ${VERSION}.`),
+        chk(s.sw ? 'ok' : 'warn', 'Offline app', s.sw ? 'Installed and caching for offline use.' : 'Not running as the installed home-screen app.'),
+        chk(s.storage ? 'ok' : 'warn', 'Saved settings', s.storage ? 'This device can store your preferences.' : 'Storage is blocked \u2014 private browsing?'),
+        chk(hs?.email?.service ? 'ok' : 'bad', 'Email alerts', hs?.email ? (hs.email.privateKey ? 'Connected, with the private key set.' : 'Connected. Use \u201CSend test\u201D on Email alerts to confirm delivery.') : '\u2014'),
+        chk(hs?.push ? (hs.push.configured ? 'ok' : 'warn') : 'info', 'Push notifications', hs?.push ? (hs.push.configured ? `Ready \u2014 ${hs.push.subscribers} device(s) subscribed.` : 'Not set up on the server yet (needs the push key).') : '\u2014'),
+        chk(s.notify === 'granted' ? 'ok' : s.notify === 'denied' ? 'bad' : 'info', 'Alerts on this device', s.notify === 'granted' ? 'Allowed.' : s.notify === 'denied' ? 'Blocked in your device settings.' : s.notify === 'default' ? 'Not turned on yet \u2014 use the Guide to enable.' : 'Not supported in this browser.'),
+        chk((hs?.execCode?.custom || hs?.execCode?.builtIn) ? 'ok' : 'bad', 'Executive code', hs?.execCode ? (hs.execCode.custom ? 'Set.' : 'Using the built-in code from setup.') : '\u2014'),
+        h('p.small.dim', { style: 'margin-top:10px' }, 'Last checked ' + when(s.at) + '.'))];
+}
 function system() {
   const x = data.me.role === 'executive';
   const maint = closer('maintenance', 'Maintenance', 'Closes the site to personnel. Operators and executives can keep working.', 'Start maintenance', 'End maintenance', 'setMaintenance');
@@ -1336,6 +1380,11 @@ function system() {
     h('section', null, h('h2', null, 'Backup'), h('div.panel.stack', { style: 'max-width:640px' },
       h('p.dim', null, 'Saves everything to one file: people, codes, bindings, levels, posts, messages, chat, settings and the executive log. The file contains every code, so keep it private and never put it on GitHub.'),
       h('div.row', null, h('button.btn.go', { type: 'button', onclick: backupForm }, 'Download backup'), h('button.btn', { type: 'button', onclick: restoreForm }, 'Restore from file')))),
+    h('section', null, h('h2', null, 'Entrance message'), h('div.panel.stack', { style: 'max-width:640px' },
+      h('p.dim', null, 'Shown under the sign-in form on the entrance screen. Add as many versions as you like \u2014 one is shown at random each time the screen loads. With none, nothing shows.'),
+      h('form.row', { async onsubmit(ev) { ev.preventDefault(); const v = ev.target.msg.value.trim(); if (v && await run(ev.target.querySelector('button'), 'setNotices', { notices: [...(data.notices || []), v] }, 'Message added')) ev.target.reset(); } },
+        h('div.grow', { style: 'min-width:240px' }, h('input', { name: 'msg', maxlength: 300, placeholder: 'e.g. Every sign-in is recorded with its IP, location and device.', 'aria-label': 'Entrance message', style: 'width:100%' })), h('button.btn.go', { type: 'submit' }, 'Add')),
+      (data.notices || []).length ? h('div.list', null, (data.notices || []).map((t, i) => h('div.item.row', { style: 'gap:10px;align-items:flex-start' }, h('span.grow', null, t), sure('Remove', 'Tap again', (b) => run(b, 'setNotices', { notices: (data.notices || []).filter((_, j) => j !== i) }, 'Message removed'), '.quiet')))) : h('p.hint', null, 'No entrance message set \u2014 the sign-in screen shows none.'))),
     h('section', null, h('h2', null, 'Geofenced countries'), h('div.panel.stack', { style: 'max-width:640px' },
       h('p.dim', null, 'Sign-ins from these countries are not logged or emailed. Everything else, including VPN and lockout checks, still works normally.'),
       h('form.row', { async onsubmit(ev) { ev.preventDefault(); const v = ev.target.geo.value; if (v && await run(ev.target.querySelector('button'), 'setGeofence', { countries: [...new Set([...(data.geofence || []), v])] }, (CNAME[v] || v) + ' geofenced')) ev.target.reset(); } },

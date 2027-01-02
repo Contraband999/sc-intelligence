@@ -2,7 +2,7 @@
 // the browser only ever receives what the signed-in person is cleared to see.
 import { DurableObject } from 'cloudflare:workers';
 
-const VERSION = '1.4.7';
+const VERSION = '1.4.8';
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SESSION_MS = { personnel: 24 * HOUR, operator: 12 * HOUR, executive: 4 * HOUR };
 const FAIL_WINDOW = 15 * MIN, FAILS_PER_IP = 3, FAILS_GLOBAL = 60, LOCK_MAX = 6 * HOUR, LOCK_RESET = 6 * HOUR;
@@ -172,7 +172,7 @@ const RULES = {
   joinMission: [['personnel', 'operator'], null, 'missions'], leaveMission: [['personnel', 'operator'], null, 'missions'],
   sendChat: [ALL, null, 'chatWrite'], deleteChat: [ALL, null, 'chatDelete'], clearChat: [ALL, null, 'chatDelete'], subscribe: [ALL], unsubscribe: [ALL], addFile: [STAFF], delFile: [STAFF], getFile: [ALL], record: [STAFF, 'records'], missionChat: [ALL], delMissionChat: [ALL], seenMission: [ALL],
   ackAnnouncement: [['personnel'], null, 'announcements'], askPublisher: [['personnel'], null, 'ask'], answerAsk: [STAFF, 'answer'], seenAsks: [ALL],
-  saveMission: [STAFF, 'missions'], deleteMission: [STAFF, 'missions'], clearPastMissions: [EXEC], decideJoin: [STAFF, 'decide'], saveDebrief: [STAFF, 'debrief'],
+  saveMission: [STAFF, 'missions'], deleteMission: [STAFF, 'missions'], clearPastMissions: [EXEC], health: [EXEC], setNotices: [EXEC], decideJoin: [STAFF, 'decide'], saveDebrief: [STAFF, 'debrief'],
   saveAnnouncement: [STAFF, 'announcements'], deleteAnnouncement: [STAFF, 'announcements'],
   savePersonnel: [STAFF, 'personnel'], setMaintenance: [EXEC], events: [STAFF, 'signins'],
   decideDevice: [EXEC], resetDevices: [EXEC], unlock: [EXEC], lockCode: [EXEC], setGeofence: [EXEC], demote: [EXEC], setPerms: [EXEC], saveLevel: [EXEC], deleteLevel: [EXEC],
@@ -361,7 +361,7 @@ export class Core extends DurableObject {
 
   status() {
     const pick = (v) => (v ? { reason: v.reason, until: v.until || null } : null);
-    return { version: VERSION, lockdown: pick(this.timed('lockdown')), maintenance: pick(this.timed('maintenance')) };
+    return { version: VERSION, lockdown: pick(this.timed('lockdown')), maintenance: pick(this.timed('maintenance')), notices: this.get('config', 'notices') || [] };
   }
   gateOpen(role, meta) {
     if (this.get('ban', ipKey(meta.ip))) throw new Refused(403, 'This network has been blocked by an executive.');
@@ -548,6 +548,7 @@ export class Core extends DurableObject {
     });
     out.unread = out.threads.reduce((n, t) => n + t.unread, 0);
     if (exec) out.geofence = this.get('config', 'geofence') || [];
+    if (exec) out.notices = this.get('config', 'notices') || [];
     out.networks = this.list('net').sort((a, b) => b.last - a.last).map((n) => ({
       id: n.id, ip: n.ip, place: n.place, isp: n.isp, hosting: n.hosting, last: n.last, blocked: !!this.get('ban', n.id), mine: n.id === ipKey(meta.ip),
       people: n.people.map((k) => { const [role, id] = k.split(':'), u = this.get(role, id); return u && { role, name: u.name, code: u.code, disabled: u.disabled }; }).filter(Boolean),
@@ -667,6 +668,12 @@ export class Core extends DurableObject {
     if (b && b.kind === 'signin' && b.role) this.sql.exec("DELETE FROM events WHERE kind='signin' AND json_extract(data,'$.role')=?", b.role);
     else if (b && b.kind === 'signin') this.sql.exec("DELETE FROM events WHERE kind='signin'");
     else this.sql.exec('DELETE FROM events');
+    this.ping(EXEC);
+  }
+  do_setNotices(me, b, meta) {
+    const list = (Array.isArray(b.notices) ? b.notices : []).map((s) => String(s).replace(/\s+/g, ' ').trim().slice(0, 300)).filter(Boolean).slice(0, 20);
+    this.put('config', 'notices', list);
+    this.act(me, meta, null, 'Changed the entrance messages', list.length ? `${list.length} message${list.length > 1 ? 's' : ''}` : 'none');
     this.ping(EXEC);
   }
   do_setGeofence(me, b, meta) {
@@ -1039,6 +1046,18 @@ export class Core extends DurableObject {
     });
   }
   do_deleteMission(me, b, meta) { this.deletePost(me, meta, 'mission', 'Mission', b.id); }
+  do_health(me) {
+    let db = false, pushSubs = 0;
+    try { db = typeof this.sql.exec('SELECT 1 AS ok').one().ok === 'number' || true; } catch { db = false; }
+    try { pushSubs = this.sql.exec('SELECT COUNT(*) AS c FROM push').one().c; } catch { pushSubs = 0; }
+    return {
+      ok: true, version: VERSION, time: Date.now(),
+      db, counts: { personnel: this.list('personnel').length, operators: this.list('operator').length, missions: this.list('mission').length, announcements: this.list('announcement').length },
+      email: { service: !!EMAILJS.service_id, privateKey: !!this.env.EMAILJS_PRIVATE_KEY },
+      push: { configured: !!this.env.VAPID_PRIVATE_KEY, subscribers: pushSubs },
+      execCode: { custom: !!this.get('config', 'execHash'), builtIn: !!this.env.EXEC_CODE },
+    };
+  }
   do_clearPastMissions(me, b, meta, aux) {
     this.guardExec(aux);
     const gone = this.list('mission').filter((m) => ['completed', 'cancelled'].includes(m.status));
